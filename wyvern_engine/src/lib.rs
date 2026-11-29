@@ -23,3 +23,4 @@ pub mod cast;
 pub mod ctx;
 pub mod error;
 pub mod io;
+pub mod scalar;
