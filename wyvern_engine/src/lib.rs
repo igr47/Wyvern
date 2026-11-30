@@ -20,6 +20,7 @@
 
 pub mod agg;
 pub mod batch;
+pub mod bind;
 pub mod cast;
 pub mod ctx;
 pub mod error;
