@@ -23,8 +23,25 @@ pub mod batch;
 pub mod bind;
 pub mod cast;
 pub mod ctx;
+mod ddl;
 pub mod error;
 pub mod io;
 pub mod eval;
 pub mod result;
 pub mod scalar;
+
+use ctx::{Ctx, Session};
+use wyvern_storage::{Storage, Table};
+
+/// Where  table lives 
+#[derive(Clone, Debug)]
+pub(crate) enum Loc {
+    Temp,
+    Db(String),
+}
+
+/// One session over one storage. Not `Sync`; wrap in a `MUTEX`
+pub struct Engine {
+    pub(crate) storage: Storage,
+    pub(crate) session: Session,
+}
