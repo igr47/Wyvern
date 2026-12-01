@@ -31,6 +31,7 @@ pub mod eval;
 pub mod join;
 pub mod result;
 pub mod scalar;
+pub mod window;
 
 use ctx::{Ctx, Session};
 use wyvern_storage::{Storage, Table};
