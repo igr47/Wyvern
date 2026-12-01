@@ -29,6 +29,7 @@ pub mod error;
 pub mod io;
 pub mod eval;
 pub mod join;
+mod meta;
 pub mod result;
 pub mod scalar;
 pub mod window;
