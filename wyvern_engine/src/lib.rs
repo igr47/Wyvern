@@ -24,6 +24,7 @@ pub mod bind;
 pub mod cast;
 pub mod ctx;
 mod ddl;
+mod dml;
 pub mod error;
 pub mod io;
 pub mod eval;
