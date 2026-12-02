@@ -320,7 +320,7 @@ fn draw_splash(f: &mut Frame, inner: Rect, app: &App, t: &Theme) {
         Style::new().fg(t.dim),
     ));
     lines.push(center(
-        "type `help` to begin · try `select * from dragons`",
+        "type `help shell` or `help sql` to begin · try `select * from table_name`",
         Style::new().fg(t.fg),
     ));
 
