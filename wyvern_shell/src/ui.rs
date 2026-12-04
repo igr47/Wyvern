@@ -112,19 +112,12 @@ fn status_span(app: &App, t: &Theme) -> Span<'static> {
 
 // ───────────────────────── header ─────────────────────────
 
-fn info_lines(app: &App, t: &Theme) -> Vec<Line<'static>> {
+fn info_lines_2(app: &App, t: &Theme) -> Vec<Line<'static>> {
     let label = |s: &str| Span::styled(format!(" {s:<11}"), Style::new().fg(t.dim));
     let val = |s: String| Span::styled(s, Style::new().fg(t.fg));
     let tables: usize = app.catalog.iter().map(|d| d.tables.len()).sum();
+
     vec![
-        Line::from(vec![
-            label("Theme"),
-            Span::styled(
-                format!("{} · {}", app.theme_kind.name(), app.theme_kind.epithet()),
-                Style::new().fg(t.accent).add_modifier(Modifier::BOLD),
-            ),
-        ]),
-        Line::from(vec![label("Version"), val(format!("v{}", env!("CARGO_PKG_VERSION")))]),
         Line::from(vec![label("Database"), val(app.current_db.clone().unwrap_or_else(|| "—".into()))]),
         Line::from(vec![
             label("Catalog"),
@@ -134,6 +127,21 @@ fn info_lines(app: &App, t: &Theme) -> Vec<Line<'static>> {
             label("Background"),
             val(if app.transparent { "transparent".into() } else { "solid".into() }),
         ]),
+    ]
+}
+
+fn info_lines(app: &App, t: &Theme) -> Vec<Line<'static>> {
+    let label = |s: &str| Span::styled(format!(" {s:<11}"), Style::new().fg(t.dim));
+    let val = |s: String| Span::styled(s, Style::new().fg(t.fg));
+    vec![
+        Line::from(vec![
+            label("Theme"),
+            Span::styled(
+                format!("{} · {}", app.theme_kind.name(), app.theme_kind.epithet()),
+                Style::new().fg(t.accent).add_modifier(Modifier::BOLD),
+            ),
+        ]),
+        Line::from(vec![label("Version"), val(format!("v{}", env!("CARGO_PKG_VERSION")))]),
         Line::from(vec![label("Status"), status_span(app, t)]),
     ]
 }
@@ -147,9 +155,10 @@ fn draw_header(f: &mut Frame, area: Rect, app: &App, t: &Theme, wide: bool) {
     f.render_widget(block, area);
 
     if wide {
-        let [title_a, art_a, info_a] = Layout::horizontal([
+        let [title_a, art_a, info_a, info_b] = Layout::horizontal([
             Constraint::Length(35),
             Constraint::Length(22),
+            Constraint::Length(40),
             Constraint::Min(10),
         ])
         .areas(inner);
@@ -169,8 +178,11 @@ fn draw_header(f: &mut Frame, area: Rect, app: &App, t: &Theme, wide: bool) {
         f.render_widget(Paragraph::new(art_lines), art_inner);
 
         let info_inner = sep.inner(info_a);
-        f.render_widget(sep, info_a);
+        let info_inner_2 = sep.inner(info_b);
+        f.render_widget(sep.clone(), info_a);
+        f.render_widget(sep.clone(), info_b);
         f.render_widget(Paragraph::new(info_lines(app, t)), info_inner);
+        f.render_widget(Paragraph::new(info_lines_2(app, t)), info_inner_2);
     } else {
         let bar = || Span::styled(" │ ", Style::new().fg(t.border));
         let line = Line::from(vec![
