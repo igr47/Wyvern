@@ -148,7 +148,7 @@ fn draw_header(f: &mut Frame, area: Rect, app: &App, t: &Theme, wide: bool) {
 
     if wide {
         let [title_a, art_a, info_a] = Layout::horizontal([
-            Constraint::Length(58),
+            Constraint::Length(35),
             Constraint::Length(22),
             Constraint::Min(10),
         ])
