@@ -22,7 +22,7 @@ pub fn draw(f: &mut Frame, app: &mut App) {
     f.render_widget(Block::default().style(t.base()), area);
 
     let wide = area.width >= 100 && area.height >= 30;
-    let header_h = if wide { 8 } else { 3 };
+    let header_h = if wide { 6 } else { 3 };
 
     let [header, body, input] = Layout::vertical([
         Constraint::Length(header_h),
@@ -63,7 +63,8 @@ fn panel<'a>(title: &str, focused: bool, t: &Theme) -> Block<'a> {
 
 fn kind_style(t: &Theme, kind: LineKind) -> Style {
     match kind {
-        LineKind::Info | LineKind::Row => Style::new().fg(t.fg),
+        LineKind::Info => Style::new().fg(t.fg),
+        LineKind::Row => Style::new().fg(t.primary),
         LineKind::Success => Style::new().fg(t.success),
         LineKind::Error => Style::new().fg(t.error).add_modifier(Modifier::BOLD),
         LineKind::Warn => Style::new().fg(t.warn),
@@ -261,10 +262,23 @@ fn draw_results(f: &mut Frame, area: Rect, app: &mut App, t: &Theme) {
         return;
     }
 
-    let lines: Vec<Line> = app.results[start..end]
+    let mut lines: Vec<Line> = app.results[start..end]
         .iter()
         .map(|l| Line::styled(l.text.clone(), kind_style(t, l.kind)))
         .collect();
+
+    if app.results_scroll == 0 {
+        if let Some(dur) = app.last_duration {
+            let ms = dur.as_secs_f64() * 1000.0;
+            let time_str = if ms < 1000.0 {
+                format!("⏱ query completed in {ms:.1} ms")
+            } else {
+                format!("⏱ query completed in {:.2} s", dur.as_secs_f64())
+            };
+            lines.push(Line::styled(time_str, Style::new().fg(t.dim).add_modifier(Modifier::ITALIC)));
+        }
+    }
+
     f.render_widget(Paragraph::new(lines), inner);
 
     if total > h {

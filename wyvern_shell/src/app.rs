@@ -1,4 +1,4 @@
-use std::sync::mpsc::{self, Receiver};
+use std::{process::id, sync::mpsc::{self, Receiver}};
 
 use ratatui::{
     crossterm::event::{KeyCode, KeyEvent, KeyModifiers, MouseButton, MouseEvent, MouseEventKind}, layout::{Position, Rect},
@@ -82,6 +82,11 @@ pub struct App {
     backend: Backend,
     rx: Receiver<BackendEvent>,
     jobs: usize,
+
+    /// When the current batch of jobs started (for elapsed display). 
+    pub query_started: Option<std::time::Instant>,
+    /// last completed query duration 
+    pub last_duration: Option<std::time::Duration>,
 }
 
 impl App {
@@ -112,6 +117,8 @@ impl App {
             backend,
             rx,
             jobs: 0,
+            query_started: None,
+            last_duration: None,
         };
         app.backend.refresh_catalog("main".into());
         app
@@ -191,7 +198,14 @@ impl App {
                     self.catalog.sort_by(|a, b| a.name.cmp(&b.name));
                 }
                 BackendEvent::Fatal(msg) => self.push(LineKind::Error, format!("fatal: {msg}")),
-                BackendEvent::Finished => self.jobs = self.jobs.saturating_sub(1),
+                BackendEvent::Finished => {
+                    self.jobs = self.jobs.saturating_sub(1);
+                    if self.jobs == 0 {
+                        if let Some(start) = self.query_started.take() {
+                            self.last_duration = Some(start.elapsed());
+                        } 
+                    }
+                }
             }
         }
     }
@@ -390,7 +404,9 @@ impl App {
             Some(cmd) => self.run_shell(cmd),
             None => {
                 self.jobs += 1;
-                // Backend::execute consumes self; clone the cheap channel + config.
+                if self.jobs == 1 {
+                    self.query_started = Some(std::time::Instant::now());
+                }
                 self.backend.execute(line, self.current_db.clone());
             }
         }
