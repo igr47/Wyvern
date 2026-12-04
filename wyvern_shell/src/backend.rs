@@ -28,14 +28,12 @@ pub enum BackendEvent {
 
 pub struct Backend {
     tx: Sender<BackendEvent>,
-    engine: Option<Engine>,
-    current_db: String,
     data_dir: std::path::PathBuf,
 }
 
 impl Backend {
     pub fn new(tx: Sender<BackendEvent>, data_dir: impl Into<std::path::PathBuf>) -> Self {
-        Self { tx, engine: None, current_db: "main".into(), data_dir: data_dir.into() }
+        Self { tx, data_dir: data_dir.into() }
     }
 
     /// Run a query string. Blocks the calling thread; spawn one per query.

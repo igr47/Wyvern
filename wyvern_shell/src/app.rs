@@ -1,4 +1,4 @@
-use std::{process::id, sync::mpsc::{self, Receiver}};
+use std::{sync::mpsc::{self, Receiver}};
 
 use ratatui::{
     crossterm::event::{KeyCode, KeyEvent, KeyModifiers, MouseButton, MouseEvent, MouseEventKind}, layout::{Position, Rect},
