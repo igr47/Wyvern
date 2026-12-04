@@ -350,71 +350,102 @@ fn draw_splash(f: &mut Frame, inner: Rect, app: &App, t: &Theme) {
 
 fn draw_input(f: &mut Frame, area: Rect, app: &mut App, t: &Theme) {
     let focused = app.focus == Focus::Input;
-    let hints = " Enter run · ↑↓ history · Tab focus · PgUp/PgDn scroll · ^L clear results · ^K clear input · ^T theme · ^B transparency ";
+    let hints = " Enter run/continue · Shift+Enter newline · Ctrl+Enter run · ↑↓ history · Tab focus · Ctrl+T theme ";
     let block = panel("Input", focused, t)
         .title_bottom(Line::styled(hints, Style::new().fg(t.dim)));
     let inner = block.inner(area);
     f.render_widget(block, area);
-    if inner.height == 0 || inner.width < 4 {
-        return;
-    }
+    if inner.height == 0 || inner.width < 4 { return; }
 
-    // Bottom row = live prompt. Rows above = scrollable log of previous inputs.
-    let log_h = inner.height as usize - 1;
-    let total = app.history.len();
-    let max_off = total.saturating_sub(log_h);
-    app.input_scroll = app.input_scroll.min(max_off);
-    let end = total - app.input_scroll;
-    let start = end.saturating_sub(log_h);
-    let shown = &app.history[start..end];
+    // Split inner into: history log (top, at most 1/3 of height, min 0) + input block (rest, min 1).
+    let input_h = (inner.height as usize).max(1);
+    let history_h = 0;
+    let input_rows = input_h - history_h;
 
-    let log_lines: Vec<Line> = shown
-        .iter()
-        .map(|s| {
-            Line::from(vec![
-                Span::styled("❯ ", Style::new().fg(t.dim)),
-                Span::styled(s.clone(), Style::new().fg(t.dim)),
-            ])
-        })
-        .collect();
-    let log_rect = Rect {
+    // --- input block ---------------------------------------------------------
+    let input_rect = Rect {
         x: inner.x,
-        y: inner.y + (log_h - shown.len()) as u16,
+        y: inner.y + history_h as u16,
         width: inner.width,
-        height: shown.len() as u16,
+        height: input_rows as u16,
     };
-    f.render_widget(Paragraph::new(log_lines), log_rect);
 
-    if app.input_scroll > 0 {
-        let tag = format!(" ↑ {} older ", total - end);
-        let w = tag.chars().count() as u16;
-        if inner.width > w && log_h > 0 {
-            let r = Rect { x: inner.x + inner.width - w, y: inner.y, width: w, height: 1 };
-            f.render_widget(Paragraph::new(Span::styled(tag, Style::new().fg(t.warn))), r);
-        }
-    }
+    // Flatten input into visual lines. Each logical line may wrap horizontally;
+    // we keep it one visual row per logical line and scroll horizontally.
+    let logical_lines: Vec<&[char]> = split_on_newline(&app.input);
 
-    // live prompt line with horizontal scrolling
+    // The cursor's logical line index and column.
+    let (cursor_line, cursor_col) = cursor_position(&app.input, app.cursor);
     let prompt = format!("{} ❯ ", app.current_db.as_deref().unwrap_or("wyvern"));
     let prompt_w = prompt.chars().count();
-    let avail = (inner.width as usize).saturating_sub(prompt_w).max(1);
-    let first = if app.cursor >= avail { app.cursor - avail + 1 } else { 0 };
-    let last = (first + avail).min(app.input.len());
-    let visible: String = app.input[first..last].iter().collect();
+    let avail = (input_rect.width as usize).saturating_sub(prompt_w).max(1);
 
-    let row = Rect { x: inner.x, y: inner.y + inner.height - 1, width: inner.width, height: 1 };
-    f.render_widget(
-        Paragraph::new(Line::from(vec![
-            Span::styled(prompt, Style::new().fg(t.primary).add_modifier(Modifier::BOLD)),
-            Span::styled(visible, Style::new().fg(t.fg)),
-        ])),
-        row,
-    );
+    // Per-line horizontal window: only the cursor line scrolls; other lines show from start.
+    let firsts: Vec<usize> = (0..logical_lines.len())
+        .map(|i| {
+            if i == cursor_line && cursor_col >= avail { cursor_col - avail + 1 } else { 0 }
+        })
+        .collect();
 
-    if focused {
-        let cx = inner.x + (prompt_w + app.cursor - first) as u16;
-        f.set_cursor_position((cx.min(inner.x + inner.width - 1), row.y));
+    // Vertical scroll so the cursor line is visible.
+    let needed = logical_lines.len();
+    if cursor_line < app.input_block_scroll {
+        app.input_block_scroll = cursor_line;
+    } else if cursor_line >= app.input_block_scroll + input_rows {
+        app.input_block_scroll = cursor_line + 1 - input_rows;
     }
+    app.input_block_scroll = app.input_block_scroll.min(needed.saturating_sub(input_rows));
+
+    // Render visible logical lines.
+    let mut lines = Vec::with_capacity(input_rows);
+    for i in app.input_block_scroll .. (app.input_block_scroll + input_rows).min(needed) {
+        let chars = logical_lines[i];
+        let first = firsts[i];
+        let line_str: String = chars[first..chars.len().min(first + avail)].iter().collect();
+        let prefix = if i == 0 {
+            Span::styled(prompt.clone(), Style::new().fg(t.primary).add_modifier(Modifier::BOLD))
+        } else {
+            Span::styled(" ".repeat(prompt_w), Style::new().fg(t.primary))
+        };
+        let mut spans = vec![prefix, Span::styled(line_str, Style::new().fg(t.fg))];
+        // Right-edge marker if the line continues.
+        if chars.len() > first + avail {
+            spans.push(Span::styled("…", Style::new().fg(t.warn)));
+        }
+        lines.push(Line::from(spans));
+    }
+    f.render_widget(Paragraph::new(lines), input_rect);
+
+    // Cursor.
+    if focused {
+        let row_in_block = cursor_line.saturating_sub(app.input_block_scroll);
+        let cx = input_rect.x
+            + (prompt_w + cursor_col - firsts[cursor_line]).min(input_rect.width as usize - 1) as u16;
+        let cy = input_rect.y + row_in_block as u16;
+        f.set_cursor_position((cx, cy));
+    }
+}
+
+fn split_on_newline(buf: &[char]) -> Vec<&[char]> {
+    let mut out = Vec::new();
+    let mut start = 0;
+    for (i, &c) in buf.iter().enumerate() {
+        if c == '\n' {
+            out.push(&buf[start..i]);
+            start = i + 1;
+        }
+    }
+    out.push(&buf[start..]);
+    out
+}
+
+fn cursor_position(buf: &[char], cursor: usize) -> (usize, usize) {
+    let mut line = 0;
+    let mut col = 0;
+    for &c in &buf[..cursor.min(buf.len())] {
+        if c == '\n' { line += 1; col = 0; } else { col += 1; }
+    }
+    (line, col)
 }
 
 

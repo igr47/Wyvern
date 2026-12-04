@@ -63,6 +63,7 @@ pub struct App {
     pub input: Vec<char>,
     pub cursor: usize,
     pub history: Vec<String>,
+    pub input_block_scroll: usize, // visual rows scrolled within the input block 
     /// Scroll of the input log, in lines up from the bottom (0 = follow).
     pub input_scroll: usize,
     hist_pos: Option<usize>,
@@ -104,6 +105,7 @@ impl App {
             input: Vec::new(),
             cursor: 0,
             history: Vec::new(),
+            input_block_scroll: 0,
             input_scroll: 0,
             hist_pos: None,
             draft: String::new(),
@@ -143,6 +145,18 @@ impl App {
             let extra = self.results.len() - MAX_RESULT_LINES;
             self.results.drain(..extra);
         }
+    }
+
+    /// True if Enter should submit rather than insert a newline.
+    fn should_submit_on_enter(&self) -> bool {
+        // Shell commands are always single-line.
+        let line = self.input.iter().collect::<String>();
+        if !line.contains('\n') && commands::parse(&line).is_some() {
+            return true;
+        }
+        // Otherwise: submit iff the buffer (ignoring trailing whitespace and
+        // trailing line comments) ends with ';'.
+        trailing_significant(&line).ends_with(';')
     }
 
     /// Drain everything the backend has produced since last frame.
@@ -306,40 +320,46 @@ impl App {
     }
 
     fn on_key_input(&mut self, key: KeyEvent, ctrl: bool) {
-        match (key.code, ctrl) {
-            (KeyCode::Enter, _) => self.submit(),
-            (KeyCode::Char('u'), true) => {
-                self.input.clear();
-                self.cursor = 0;
+        let shift = key.modifiers.contains(KeyModifiers::SHIFT);
+        let alt   = key.modifiers.contains(KeyModifiers::ALT);
+
+        match (key.code, ctrl, shift, alt) {
+            // --- Enter family ---------------------------------------------------
+            (KeyCode::Enter, false, false, false) if !self.should_submit_on_enter() => {
+                self.insert_char('\n');           // newline instead of submit
             }
-            (KeyCode::Char('a'), true) | (KeyCode::Home, _) => self.cursor = 0,
-            (KeyCode::Char('e'), true) | (KeyCode::End, _) => self.cursor = self.input.len(),
-            (KeyCode::Up, true) => self.scroll(Focus::Input, 1),
-            (KeyCode::Down, true) => self.scroll(Focus::Input, -1),
-            (KeyCode::Up, _) => self.history_prev(),
-            (KeyCode::Down, _) => self.history_next(),
-            (KeyCode::Left, _) => self.cursor = self.cursor.saturating_sub(1),
-            (KeyCode::Right, _) => self.cursor = (self.cursor + 1).min(self.input.len()),
-            (KeyCode::Backspace, _) => {
-                if self.cursor > 0 {
-                    self.cursor -= 1;
-                    self.input.remove(self.cursor);
-                    self.edited();
-                }
+            (KeyCode::Enter, false, _, true) |        // Alt+Enter  → newline
+            (KeyCode::Enter, false, true, false) => { // Shift+Enter → newline
+                self.insert_char('\n');
             }
-            (KeyCode::Delete, _) => {
-                if self.cursor < self.input.len() {
-                    self.input.remove(self.cursor);
-                    self.edited();
-                }
+            (KeyCode::Enter, true, _, _) => self.submit(),  // Ctrl+Enter → force submit
+            (KeyCode::Enter, _, _, _) => self.submit(),     // plain Enter (submit case)
+
+            // --- editing (mostly unchanged) -------------------------------------
+            (KeyCode::Char('u'), true, _, _) => { self.input.clear(); self.cursor = 0; }
+            (KeyCode::Char('a'), true, _, _) | (KeyCode::Home, _, _, _) => self.cursor = 0,
+            (KeyCode::Char('e'), true, _, _) | (KeyCode::End, _, _, _)  => self.cursor = self.input.len(),
+            (KeyCode::Up,   true, _, _) => self.scroll(Focus::Input, 1),
+            (KeyCode::Down, true, _, _) => self.scroll(Focus::Input, -1),
+            (KeyCode::Up,   false, _, _) => self.history_prev(),
+            (KeyCode::Down, false, _, _) => self.history_next(),
+            (KeyCode::Left,  _, _, _) => self.cursor = self.cursor.saturating_sub(1),
+            (KeyCode::Right, _, _, _) => self.cursor = (self.cursor + 1).min(self.input.len()),
+            (KeyCode::Backspace, _, _, _) => {
+                if self.cursor > 0 { self.cursor -= 1; self.input.remove(self.cursor); self.edited(); }
             }
-            (KeyCode::Char(c), false) => {
-                self.input.insert(self.cursor, c);
-                self.cursor += 1;
-                self.edited();
+            (KeyCode::Delete, _, _, _) => {
+                if self.cursor < self.input.len() { self.input.remove(self.cursor); self.edited(); }
             }
+            (KeyCode::Char(c), false, _, _) => self.insert_char(c),
             _ => {}
         }
+    }
+
+    fn insert_char(&mut self, c: char) {
+        self.input.insert(self.cursor, c);
+        self.cursor += 1;
+        self.edited();
     }
 
     fn edited(&mut self) {
@@ -396,6 +416,7 @@ impl App {
         let line = self.input_string().trim().to_string();
         self.input.clear();
         self.cursor = 0;
+        self.input_block_scroll = 0;
         self.hist_pos = None;
         self.draft.clear();
         self.input_scroll = 0;
@@ -487,5 +508,23 @@ fn add_signed(v: usize, d: isize) -> usize {
         v.saturating_sub(d.unsigned_abs())
     }
 }
+
+/// Returns the buffer with trailing whitespace stripped, and any trailing
+/// `-- ...` line comments removed (repeatedly).
+fn trailing_significant(s: &str) -> String {
+    let mut t = s.trim_end();
+    loop {
+        let trimmed = t.trim_end();
+        // Find the last '\n' so we only consider the final logical line.
+        let last_line_start = trimmed.rfind('\n').map_or(0, |i| i + 1);
+        let last_line = &trimmed[last_line_start..];
+        if let Some(pos) = last_line.find("--") {
+            t = trimmed[..last_line_start + pos].trim_end();
+            continue;
+        }
+        return trimmed.to_string();
+    }
+}
+
 
 
