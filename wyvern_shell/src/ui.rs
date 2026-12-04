@@ -284,19 +284,6 @@ fn draw_results(f: &mut Frame, area: Rect, app: &mut App, t: &Theme) {
         .iter()
         .map(|l| Line::styled(l.text.clone(), kind_style(t, l.kind)))
         .collect();
-
-    /*if app.results_scroll == 0 {
-        if let Some(dur) = app.last_duration {
-            let ms = dur.as_secs_f64() * 1000.0;
-            let time_str = if ms < 1000.0 {
-                format!("⏱ query completed in {ms:.1} ms")
-            } else {
-                format!("⏱ query completed in {:.2} s", dur.as_secs_f64())
-            };
-            lines.push(Line::styled(time_str, Style::new().fg(t.dim).add_modifier(Modifier::ITALIC)));
-        }
-    }*/
-
     f.render_widget(Paragraph::new(lines), inner);
 
     if total > h {
