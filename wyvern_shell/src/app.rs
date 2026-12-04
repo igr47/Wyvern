@@ -120,7 +120,7 @@ impl App {
             jobs: 0,
             query_started: None,
         };
-        app.backend.refresh_catalog("main".into());
+        app.backend.refresh_catalog(app.current_db.clone().unwrap_or_else(|| "main".into()));
         app
     }
 

@@ -101,26 +101,6 @@ impl Backend {
             }
         });
     }
-    /*pub fn refresh_catalog(&self, db: String) {
-        let tx = self.tx.clone();
-        let dir = self.data_dir.clone();
-        thread::spawn(move || {
-            let Ok(mut engine) = Engine::open(&dir) else { return };
-            let dbs = engine.database_names();
-            let _ = tx.send(BackendEvent::DatabaseList(dbs));
-            if engine.execute(&format!("SHOW TABLES FROM {db}")).is_ok() {
-                // Reuse SHOW to enumerate; on real engines expose a catalog API.
-                if let Ok(rs) = engine.query(&format!("SHOW TABLES FROM {db}")) {
-                    let tables: Vec<String> = rs
-                        .columns
-                        .get(0)
-                        .map(|c| (0..rs.rows).map(|i| c.get(i).to_string()).collect())
-                        .unwrap_or_default();
-                    let _ = tx.send(BackendEvent::TableList { db, tables });
-                }
-            }
-        });
-    }*/
 }
 
 fn emit_outputs(tx: &Sender<BackendEvent>, engine: &Engine, outs: Vec<Output>) {
