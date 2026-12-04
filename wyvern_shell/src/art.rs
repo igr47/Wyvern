@@ -4,8 +4,7 @@
 /// Big "WYVERN" title for the header (6 lines, 55 columns).
 
 /// Compact WYVERN title for the 4-row header.
-pub const TITLE: &str = r#"
- _ _ _ _ _  _ _  ___ ___  _ _ 
+pub const TITLE: &str = r#" _ _ _ _ _  _ _  ___ ___  _ _ 
  ))`)`)`\`) ))`) )L  ))_) )\`)
 ((,(,'  (( ((,' ((_ ((`\ ((`( 
                               "#;

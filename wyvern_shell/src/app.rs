@@ -29,6 +29,7 @@ pub enum LineKind {
     Row,
     Dim,
     Echo,
+    Timing,
 }
 
 pub struct ResultLine {
@@ -85,8 +86,6 @@ pub struct App {
 
     /// When the current batch of jobs started (for elapsed display). 
     pub query_started: Option<std::time::Instant>,
-    /// last completed query duration 
-    pub last_duration: Option<std::time::Duration>,
 }
 
 impl App {
@@ -118,7 +117,6 @@ impl App {
             rx,
             jobs: 0,
             query_started: None,
-            last_duration: None,
         };
         app.backend.refresh_catalog("main".into());
         app
@@ -202,8 +200,15 @@ impl App {
                     self.jobs = self.jobs.saturating_sub(1);
                     if self.jobs == 0 {
                         if let Some(start) = self.query_started.take() {
-                            self.last_duration = Some(start.elapsed());
-                        } 
+                            let dur = start.elapsed();
+                            let ms = dur.as_secs_f64() * 1000.0;
+                            let time_str = if ms < 1000.0 {
+                                format!("⏱ query completed in {ms:.1} ms")
+                            } else {
+                                format!("⏱ query completed in {:.2} s", dur.as_secs_f64())
+                            };
+                            self.push(LineKind::Timing, time_str);
+                        }
                     }
                 }
             }

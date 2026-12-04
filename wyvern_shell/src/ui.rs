@@ -22,7 +22,7 @@ pub fn draw(f: &mut Frame, app: &mut App) {
     f.render_widget(Block::default().style(t.base()), area);
 
     let wide = area.width >= 100 && area.height >= 30;
-    let header_h = if wide { 6 } else { 3 };
+    let header_h = if wide { 5 } else { 3 };
 
     let [header, body, input] = Layout::vertical([
         Constraint::Length(header_h),
@@ -71,6 +71,7 @@ fn kind_style(t: &Theme, kind: LineKind) -> Style {
         LineKind::Header => Style::new().fg(t.primary).add_modifier(Modifier::BOLD),
         LineKind::Dim => Style::new().fg(t.dim),
         LineKind::Echo => Style::new().fg(t.secondary).add_modifier(Modifier::BOLD),
+        LineKind::Timing => Style::new().fg(t.dim).add_modifier(Modifier::ITALIC),
     }
 }
 
@@ -163,7 +164,12 @@ fn draw_header(f: &mut Frame, area: Rect, app: &App, t: &Theme, wide: bool) {
         ])
         .areas(inner);
 
-        let title: Vec<Line> = art::TITLE.lines().map(|l| gradient_line(l, t)).collect();
+        //let title: Vec<Line> = art::TITLE.lines().take(inner.height as usize).map(|l| gradient_line(l, t)).collect();
+        let title: Vec<Line> = art::TITLE
+            .lines()
+            .take(inner.height as usize)      // <-- clip to available rows
+            .map(|l| gradient_line(l, t))
+            .collect();
         f.render_widget(Paragraph::new(title), title_a);
 
         // vertical "span line" separators
@@ -274,12 +280,12 @@ fn draw_results(f: &mut Frame, area: Rect, app: &mut App, t: &Theme) {
         return;
     }
 
-    let mut lines: Vec<Line> = app.results[start..end]
+    let lines: Vec<Line> = app.results[start..end]
         .iter()
         .map(|l| Line::styled(l.text.clone(), kind_style(t, l.kind)))
         .collect();
 
-    if app.results_scroll == 0 {
+    /*if app.results_scroll == 0 {
         if let Some(dur) = app.last_duration {
             let ms = dur.as_secs_f64() * 1000.0;
             let time_str = if ms < 1000.0 {
@@ -289,7 +295,7 @@ fn draw_results(f: &mut Frame, area: Rect, app: &mut App, t: &Theme) {
             };
             lines.push(Line::styled(time_str, Style::new().fg(t.dim).add_modifier(Modifier::ITALIC)));
         }
-    }
+    }*/
 
     f.render_widget(Paragraph::new(lines), inner);
 
