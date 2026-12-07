@@ -4,6 +4,9 @@
 use std::borrow::Cow;
 pub use chumsky::span::SimpleSpan as Span;
 
+pub mod plot;
+pub use plot::*;
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct Spanned<T> {
     pub node: T,
