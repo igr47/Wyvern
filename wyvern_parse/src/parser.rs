@@ -6,7 +6,9 @@ pub mod ddl;
 pub mod dml;
 pub mod expr;
 pub mod meta;
+pub mod plot;
 pub mod query;
+pub mod values;
 pub mod statement;
 
 pub use statement::statement;
