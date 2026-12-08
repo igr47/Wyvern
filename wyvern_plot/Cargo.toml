@@ -13,7 +13,7 @@ realtime = ["static", "dep:eframe", "dep:egui_plot", "dep:winit"]
 
 [dependencies]
 wyvern_parse = { path = "../wyvern_parse" }
-wyvern_engine = { path = "../wyvern_engine" }
+wyvern_storage = { path = "../wyvern_storage" }
 serde = { version = "1", features = ["derive"] }
 bincode = "1"
 plotters = { version = "0.3", optional = true }
