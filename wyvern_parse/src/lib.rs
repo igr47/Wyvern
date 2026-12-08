@@ -11,7 +11,7 @@ pub mod ast;
 pub mod diagnostics;
 pub mod lexer;
 pub mod parser;
-pub mod plot;
+pub mod plot; 
 
 use ast::{Span, Spanned, Statement};
 use chumsky::{input::Stream, prelude::*};

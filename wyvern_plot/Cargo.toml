@@ -1,0 +1,24 @@
+[package]
+name = "wyvern_plot"
+version = "0.1.0"
+edition = "2024"
+description = "Static (plotters) and real-time (egui_plot) rendering for DataQL PLOT statements"
+
+[features]
+default = ["static", "realtime"]
+# Files: png / jpg / bmp / svg / gif (animated).
+static = ["dep:plotters"]
+# Interactive window. Needs `static` for SAVE ... EVERY snapshots.
+realtime = ["static", "dep:eframe", "dep:egui_plot", "dep:winit"]
+
+[dependencies]
+wyvern_parse = { path = "../wyvern_parse" }
+wyvern_engine = { path = "../wyvern_engine" }
+serde = { version = "1", features = ["derive"] }
+bincode = "1"
+plotters = { version = "0.3", optional = true }
+# egui_plot's `egui` requirement must equal eframe's: check with `cargo tree -d`.
+eframe = { version = "0.32", optional = true }
+egui_plot = { version = "0.33", optional = true }
+# Direct dependency only for `with_any_thread`; keep the version equal to eframe's winit.
+winit = { version = "0.30", optional = true, default-features = false, features = ["x11", "wayland", "rwh_06"] }

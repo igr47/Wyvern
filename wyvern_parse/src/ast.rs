@@ -4,8 +4,8 @@
 use std::borrow::Cow;
 pub use chumsky::span::SimpleSpan as Span;
 
-pub mod plot;
-pub use plot::*;
+
+pub use crate::plot::*;
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Spanned<T> {
@@ -41,6 +41,8 @@ pub enum Statement<'a> {
     Show(ShowTarget),
     Describe { table: ObjectName<'a> },
     Summarize(Relation<'a>),
+    // Visualization 
+    Plot(Box<Plot<'a>>),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

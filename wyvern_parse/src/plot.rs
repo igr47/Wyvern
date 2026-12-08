@@ -7,7 +7,7 @@
 //! joined with `+` are drawn on the same chart (plotters: one chart context,
 //! many `draw_series`). Everything is borrowed from the source text.
 
-use super::Relation;
+use crate::ast::Relation;
 use std::{borrow::Cow, time::Duration};
 
 #[derive(Debug, Clone, PartialEq)]
