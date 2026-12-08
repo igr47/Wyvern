@@ -1,6 +1,7 @@
 
 mod error;
 mod frame;
+mod spec;
 mod style;
 mod util;
 pub fn add(left: u64, right: u64) -> u64 {
