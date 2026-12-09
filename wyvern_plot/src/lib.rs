@@ -9,3 +9,5 @@ mod util;
 
 #[cfg(feature = "realtime")]
 mod realtime;
+#[cfg(feature = "realtime")]
+mod viewer;
