@@ -31,6 +31,26 @@ impl<'a> Plot<'a> {
     pub fn source_for<'s>(&'s self, layer: &'s Layer<'a>) -> Option<&'s Relation<'a>> {
         layer.source.as_ref().or(self.source.as_ref())
     }
+
+    /// Distinct relations used by the layers, in first-use order. The executor runs
+    /// each exactly once (two layers over the same `FOR` share one result).
+    pub fn relations(&self) -> Vec<&Relation<'a>> {
+        let mut v: Vec<&Relation<'a>> = Vec::new();
+        for l in &self.layers {
+            if let Some(r) = self.source_for(l) {
+                if !v.contains(&r) {
+                    v.push(r);
+                }
+            }
+        }
+        v
+    }
+
+    /// Index of `layer`'s data inside [`Plot::relations`].
+    pub fn relation_index(&self, layer: &Layer<'a>) -> usize {
+        let r = self.source_for(layer);
+        self.relations().iter().position(|x| Some(*x) == r).unwrap_or(0)
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -460,4 +480,5 @@ impl<'a> Props<'a> {
         }
     }
 }
+
 
