@@ -4,6 +4,7 @@ version = "0.1.0"
 edition = "2024"
 
 [dependencies]
-wyvern_parse = { path = "../wyvern_parse/" }
-wyvern_storage = { path = "../wyvern_storage/" }
+wyvern_parse = { path = "../wyvern_parse" }
+wyvern_storage = { path = "../wyvern_storage" }
+wyvern_plot = { path = "../wyvern_plot"}
 csv = "1"

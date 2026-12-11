@@ -167,10 +167,11 @@ pub fn spawn_realtime(spec: PlotSpec, provider: impl DataProvider, opts: Realtim
     Ok(PlotHandle { stop, join: Some(join) })
 }
 
-fn poll_loop(spec: Arc<PlotSpec>, mut provider: Box<dyn DataProvider>, mut sink: Sink, mut child: Option<Child>, stop: Arc<AtomicBool>, max_points: usize) {
+fn poll_loop(spec: Arc<PlotSpec>, mut provider: Box<dyn DataProvider>, mut sink: Sink, child: Option<Child>, stop: Arc<AtomicBool>, max_points: usize) {
     let mut last_fp = Vec::new();
     let mut last_save: Vec<Instant> = spec.saves.iter().map(|_| Instant::now()).collect();
     let mut next = Instant::now();
+    let mut first = true;
     while !stop.load(Relaxed) {
         let step = provider.fetch().and_then(|frames| prepare(&spec, &frames, max_points));
         let alive = match step {
@@ -190,6 +191,11 @@ fn poll_loop(spec: Arc<PlotSpec>, mut provider: Box<dyn DataProvider>, mut sink:
                 } else {
                     sink.send(Msg::Tick)
                 }
+            }
+            Err(PlotError::Stopped) if first => {
+                sink.send(Msg::Status("data source ended before the first sample".into()));
+                // keep polling so the window stays open and the user sees the message
+                true
             }
             Err(PlotError::Stopped) => break,
             Err(e) => sink.send(Msg::Status(e.to_string())),

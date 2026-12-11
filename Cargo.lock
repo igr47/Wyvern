@@ -5312,6 +5312,7 @@ version = "0.1.0"
 dependencies = [
  "csv",
  "wyvern_parse",
+ "wyvern_plot",
  "wyvern_storage",
 ]
 
@@ -5345,6 +5346,7 @@ dependencies = [
  "ratatui",
  "wyvern_engine",
  "wyvern_parse",
+ "wyvern_plot",
 ]
 
 [[package]]

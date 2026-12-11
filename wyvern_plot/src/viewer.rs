@@ -235,7 +235,7 @@ impl App {
                                     .box_width(w)
                                     .whisker_width(0.0)
                                     .fill(colr)
-                                    .stroke(egui::Stroke::new(1.0, colr))
+                                    .stroke(egui::Stroke::new(1.0_f32, colr))
                             })
                             .collect();
                         p.box_plot(BoxPlot::new(name, elems));

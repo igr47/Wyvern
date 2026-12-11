@@ -32,9 +32,11 @@ pub mod result;
 pub mod scalar;
 pub mod select;
 pub mod window;
+pub mod plot;
 
 pub use error::{EngineError, Result};
 pub use result::{Output, ResultSet};
+pub use plot::SharedEngine;
 
 use ctx::{Ctx, Session};
 use std::collections::HashMap;
@@ -54,6 +56,9 @@ pub(crate) enum Loc {
 pub struct Engine {
     pub(crate) storage: Storage,
     pub(crate) session: Session,
+    /// Weak self-handle used by PLOT REALTIME's polling thread to re-run
+    /// queries. `None` for a plain `Engine::open`; set by `SharedEngine::new`.
+    pub(crate) me: Option<std::sync::Weak<std::sync::Mutex<Engine>>>,
 }
 
 impl Engine {
@@ -70,7 +75,7 @@ impl Engine {
     fn with_storage(mut storage: Storage) -> Result<Engine> {
         storage.create_database("main", true)?;
         let current_db = storage.database("main").map(|d| d.name.clone()).unwrap_or_else(|| "main".into());
-        Ok(Engine { storage, session: Session { current_db, temp: HashMap::new() } })
+        Ok(Engine { storage, session: Session { current_db, temp: HashMap::new() }, me: None })
     }
 
     pub fn current_database(&self) -> &str {
@@ -87,7 +92,12 @@ impl Engine {
         let stmts = wyvern_parse::parse_script(sql).map_err(EngineError::Parse)?;
         let mut out = Vec::with_capacity(stmts.len());
         for s in &stmts {
-            out.push(self.run(&s.node)?);
+            let o = match &s.node {
+                // Plot needs its own source text so a realtime poller can re-parse it.
+                Statement::Plot(p) => self.plot(p, Some(&sql[s.span.start..s.span.end]))?,
+                n => self.run(n)?,
+            };
+            out.push(o);
         }
         Ok(out)
     }
@@ -145,7 +155,7 @@ impl Engine {
             Statement::Show(t) => self.show(*t),
             Statement::Describe { table } => self.describe(table),
             Statement::Summarize(r) => self.summarize(r),
-            Statement::Plot(_) => todo!(),
+            Statement::Plot(p) => self.plot(p, None),
         }
     }
 

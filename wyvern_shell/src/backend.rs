@@ -6,7 +6,7 @@ use std::{
     thread,
 };
 
-use wyvern_engine::{Engine, Output, ResultSet};
+use wyvern_engine::{Engine, Output, ResultSet, SharedEngine};
 
 use crate::app::LineKind;
 
@@ -28,71 +28,60 @@ pub enum BackendEvent {
 
 pub struct Backend {
     tx: Sender<BackendEvent>,
-    data_dir: std::path::PathBuf,
+    //data_dir: std::path::PathBuf,
+    engine: std::result::Result<SharedEngine, String>,
 }
 
 impl Backend {
     pub fn new(tx: Sender<BackendEvent>, data_dir: impl Into<std::path::PathBuf>) -> Self {
-        Self { tx, data_dir: data_dir.into() }
+        //Self { tx, data_dir: data_dir.into() }
+        let engine = Engine::open(data_dir.into())
+            .map(SharedEngine::new)
+            .map_err(|e| format!("open: {e}"));
+        Self { tx, engine }
     }
 
     /// Run a query string. Blocks the calling thread; spawn one per query.
     pub fn execute(&self, query: String, current_db: Option<String>) {
         let tx = self.tx.clone();
-        let dir = self.data_dir.clone();
+        let engine = match &self.engine {
+            Ok(e) => e.clone(),               // Arc clone, same engine every time
+            Err(m) => {
+                let _ = tx.send(BackendEvent::Fatal(m.clone()));
+                let _ = tx.send(BackendEvent::Finished);
+                return;
+            }
+        };
         thread::spawn(move || {
-            let mut engine = match Engine::open(&dir) {
-                Ok(e) => e,
-                Err(e) => {
-                    let _ = tx.send(BackendEvent::Fatal(format!("open: {e}")));
-                    let _ = tx.send(BackendEvent::Finished);
-                    return;
-                }
-            };
-
-            // Align session with the UI's current db.
             if let Some(db) = current_db {
-                if db != engine.current_database() {
-                    if engine.execute(&format!("USE {db}")).is_err() {
-                        let _ = tx.send(BackendEvent::Line(
-                            LineKind::Warn,
-                            format!("could not switch to database `{db}`; using `{}`", engine.current_database()),
-                        ));
-                    }
+                if db != engine.current_database() && engine.execute(&format!("USE {db}")).is_err() {
+                    let _ = tx.send(BackendEvent::Line(
+                        LineKind::Warn,
+                        format!("could not switch to database `{db}`; using `{}`", engine.current_database()),
+                    ));
                 }
             }
-
             match engine.execute(&query) {
                 Ok(outs) => emit_outputs(&tx, &engine, outs),
                 Err(e) => {
-                    let msg = format!("{e}");
-                    for line in msg.lines() {
+                    for line in format!("{e}").lines() {
                         let _ = tx.send(BackendEvent::Line(LineKind::Error, line.into()));
                     }
                 }
             }
-
             let _ = tx.send(BackendEvent::Finished);
         });
     }
 
-    /// Ask the engine for the catalog without running user SQL.
     pub fn refresh_catalog(&self, db: String) {
-        let tx = self.tx.clone();
-        let dir = self.data_dir.clone();
+        let (tx, Ok(engine)) = (self.tx.clone(), &self.engine) else { return };
+        let engine = engine.clone();
         thread::spawn(move || {
-            let Ok(mut engine) = Engine::open(&dir) else { return };
-
-            // Always broadcast the database list.
             let _ = tx.send(BackendEvent::DatabaseList(engine.database_names()));
-
-            // Switch session to the requested db, then enumerate its tables.
             if engine.execute(&format!("USE {db}")).is_ok()
                 && let Ok(rs) = engine.query("SHOW TABLES")
             {
-                let tables: Vec<String> = rs
-                    .columns
-                    .get(0)
+                let tables = rs.columns.get(0)
                     .map(|c| (0..rs.rows).map(|i| c.get(i).to_string()).collect())
                     .unwrap_or_default();
                 let _ = tx.send(BackendEvent::TableList { db, tables });
@@ -101,7 +90,7 @@ impl Backend {
     }
 }
 
-fn emit_outputs(tx: &Sender<BackendEvent>, engine: &Engine, outs: Vec<Output>) {
+fn emit_outputs(tx: &Sender<BackendEvent>, engine: &SharedEngine, outs: Vec<Output>) {
     for out in outs {
         match out {
             Output::Rows(rs) => emit_rows(tx, rs),
