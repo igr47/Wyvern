@@ -43,6 +43,7 @@ pub enum Statement<'a> {
     Summarize(Relation<'a>),
     // Visualization 
     Plot(Box<Plot<'a>>),
+    Ml(Box<crate::ml::MlStatement<'a>>),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

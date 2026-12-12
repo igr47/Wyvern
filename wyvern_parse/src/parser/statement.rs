@@ -13,6 +13,7 @@ pub fn statement<'a, I: Inp<'a>>() -> impl Pr<'a, I, Statement<'a>> {
 
     choice((
         query.clone().map(|q| Statement::Select(Box::new(q))),
+        ml::ml_statement(expr.clone(), query.clone()).boxed(), 
         ddl::create_database(),
         ddl::use_database(),
         ddl::drop_database(),
