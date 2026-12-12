@@ -27,3 +27,9 @@ macro_rules! name_enum {
 }
 
 pub mod algo;
+pub mod stmt;
+pub mod types;
+
+pub use algo::{AlgoInfo, Algorithm, Backend, Family};
+pub use stmt::*;
+pub use types::*;
