@@ -2,7 +2,7 @@
 //! To add a command: write `fn my_cmd() -> impl Pr<.., Statement>` in a module,
 //! add one line to the `choice` below (and a variant to `ast::Statement`).
 
-use super::{common::*, ddl, dml, expr::expr, meta, plot, query::select_stmt};
+use super::{common::*, ddl, dml, expr::expr, meta, ml, plot, query::select_stmt};
 use crate::ast::Statement;
 use chumsky::prelude::*;
 
