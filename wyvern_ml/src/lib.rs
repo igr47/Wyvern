@@ -10,3 +10,4 @@
 //! * `store`      model / pipeline catalog (in memory, JSON files on disk, lazy loding)
 
 mod backend;
+mod error;
