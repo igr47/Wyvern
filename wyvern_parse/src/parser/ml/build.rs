@@ -153,9 +153,11 @@ pub fn create_model<'a>(
     let target = b.target.take();
     let algorithm = match (b.using.take(), target.is_some()) {
         (Some(a), _) => a,
-        (None, true) => Algorithm::LightGbm,
+        (None, true) => Algorithm::Perpetual,
         (None, false) => {
-            let un: Vec<_> = Algorithm::names_in(None).filter(|n| *n != "lightgbm").collect();
+            let un: Vec<_> = Algorithm::names_in(None)
+                .filter(|n| Algorithm::from_name(n).map_or(true, |a| !a.family().is_supervised()))
+                .collect();
             return Err(format!("missing `USING <algorithm>` (unsupervised: {})", un.join(", ")));
         }
     };

@@ -5,5 +5,6 @@ members = [
     "wyvern_storage",
     "wyvern_engine",
     "wyvern_plot",
+    "wyvern_ml",
     "wyvern_shell"
 ]
