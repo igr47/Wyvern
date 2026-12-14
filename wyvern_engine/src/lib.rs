@@ -156,6 +156,7 @@ impl Engine {
             Statement::Describe { table } => self.describe(table),
             Statement::Summarize(r) => self.summarize(r),
             Statement::Plot(p) => self.plot(p, None),
+            Statement::Ml(_) => todo!(),
         }
     }
 
