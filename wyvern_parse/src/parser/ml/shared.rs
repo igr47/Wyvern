@@ -107,6 +107,7 @@ impl<'a> Opts<'a> {
         }
     }
 
+    #[allow(dead_code)]
     pub fn boolean(&mut self, key: &str) -> Result<Option<bool>, String> {
         match self.take(key) {
             None => Ok(None),

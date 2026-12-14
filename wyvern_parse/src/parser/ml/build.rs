@@ -153,11 +153,9 @@ pub fn create_model<'a>(
     let target = b.target.take();
     let algorithm = match (b.using.take(), target.is_some()) {
         (Some(a), _) => a,
-        (None, true) => Algorithm::Perpetual,
+        (None, true) => Algorithm::LightGbm,
         (None, false) => {
-            let un: Vec<_> = Algorithm::names_in(None)
-                .filter(|n| Algorithm::from_name(n).map_or(true, |a| !a.family().is_supervised()))
-                .collect();
+            let un: Vec<_> = Algorithm::names_in(None).filter(|n| *n != "lightgbm").collect();
             return Err(format!("missing `USING <algorithm>` (unsupervised: {})", un.join(", ")));
         }
     };
@@ -382,4 +380,3 @@ pub fn analyze<'a>(kind: AnalyzeKind, mut b: Bag<'a>) -> R<MlStatement<'a>> {
     b.reject("ANALYZE")?;
     Ok(MlStatement::Analyze(Box::new(a)))
 }
-

@@ -171,7 +171,7 @@ fn poll_loop(spec: Arc<PlotSpec>, mut provider: Box<dyn DataProvider>, mut sink:
     let mut last_fp = Vec::new();
     let mut last_save: Vec<Instant> = spec.saves.iter().map(|_| Instant::now()).collect();
     let mut next = Instant::now();
-    let mut first = true;
+    let first = true;
     while !stop.load(Relaxed) {
         let step = provider.fetch().and_then(|frames| prepare(&spec, &frames, max_points));
         let alive = match step {

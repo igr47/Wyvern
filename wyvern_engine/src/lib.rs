@@ -33,6 +33,7 @@ pub mod scalar;
 pub mod select;
 pub mod window;
 pub mod plot;
+pub mod ml_host;
 
 pub use error::{EngineError, Result};
 pub use result::{Output, ResultSet};
@@ -59,6 +60,7 @@ pub struct Engine {
     /// Weak self-handle used by PLOT REALTIME's polling thread to re-run
     /// queries. `None` for a plain `Engine::open`; set by `SharedEngine::new`.
     pub(crate) me: Option<std::sync::Weak<std::sync::Mutex<Engine>>>,
+    pub(crate) ml: wyvern_ml::MlRuntime,
 }
 
 impl Engine {
@@ -75,7 +77,9 @@ impl Engine {
     fn with_storage(mut storage: Storage) -> Result<Engine> {
         storage.create_database("main", true)?;
         let current_db = storage.database("main").map(|d| d.name.clone()).unwrap_or_else(|| "main".into());
-        Ok(Engine { storage, session: Session { current_db, temp: HashMap::new() }, me: None })
+        let ml = wyvern_ml::MlRuntime::with_dir(storage.root().map(|r| r.join("_models")))
+        .map_err(|e| EngineError::msg(e.to_string()))?;
+        Ok(Engine { storage, session: Session { current_db, temp: HashMap::new() }, me: None, ml })
     }
 
     pub fn current_database(&self) -> &str {
@@ -156,7 +160,7 @@ impl Engine {
             Statement::Describe { table } => self.describe(table),
             Statement::Summarize(r) => self.summarize(r),
             Statement::Plot(p) => self.plot(p, None),
-            Statement::Ml(_) => todo!(),
+            Statement::Ml(m) => self.ml(m),
         }
     }
 

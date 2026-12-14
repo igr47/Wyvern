@@ -87,10 +87,10 @@ impl TargetData {
         })
     }
 
-    pub fn labels(&self, idx: &[usize]) -> Vec<f64> {
+    pub fn lgbm_labels(&self, idx: &[usize]) -> Vec<f32> {
         match &self.truth {
-            Truth::Reg(v) => idx.iter().map(|&i| v[i] as f64).collect(),
-            Truth::Cls(v) => idx.iter().map(|&i| v[i] as f64).collect(),
+            Truth::Reg(v) => idx.iter().map(|&i| v[i] as f32).collect(),
+            Truth::Cls(v) => idx.iter().map(|&i| v[i] as f32).collect(),
         }
     }
 }

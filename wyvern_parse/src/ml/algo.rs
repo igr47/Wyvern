@@ -32,8 +32,6 @@ impl Family {
 /// lightgbm, the executor must provide one (kept explicit so it is never a surprise).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Backend {
-    /// pure Rust, no hyper-parameter tuning (`budget`); the default supervised learner
-    Perpetual,
     LightGbm,
     Linfa,
     Custom,
@@ -53,7 +51,6 @@ pub struct AlgoInfo {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Algorithm {
     // supervised
-    Perpetual,
     LightGbm,
     // clustering
     KMeans,
@@ -81,12 +78,7 @@ const LGBM_PARAMS: &[&str] = &[
     "metric", "seed", "verbosity",
 ];
 
-const PERPETUAL_PARAMS: &[&str] =
-    &["budget", "max_bin", "iteration_limit", "timeout", "stopping_rounds", "memory_limit"];
-
 pub static ALGOS: &[AlgoInfo] = &[
-    AlgoInfo { id: Algorithm::Perpetual, name: "perpetual", aliases: &["perpetual_booster", "auto_gbm"],
-        family: Family::Supervised, backend: Backend::Perpetual, params: PERPETUAL_PARAMS },
     AlgoInfo { id: Algorithm::LightGbm, name: "lightgbm", aliases: &["lgbm", "gbdt", "gbm"],
         family: Family::Supervised, backend: Backend::LightGbm, params: LGBM_PARAMS },
     AlgoInfo { id: Algorithm::KMeans, name: "kmeans", aliases: &["k_means", "k-means"],
@@ -185,4 +177,3 @@ fn edit_distance(a: &str, b: &str) -> usize {
     }
     prev[b.len()]
 }
-

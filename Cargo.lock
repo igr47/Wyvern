@@ -5956,6 +5956,7 @@ name = "wyvern_engine"
 version = "0.1.0"
 dependencies = [
  "csv",
+ "wyvern_ml",
  "wyvern_parse",
  "wyvern_plot",
  "wyvern_storage",

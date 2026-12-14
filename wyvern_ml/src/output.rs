@@ -1,4 +1,4 @@
-//! Turns a `Pred` into result columns. Shared by PREDICT, CLUSTER / DETECT / REDUCE,
+ //! Turns a `Pred` into result columns. Shared by PREDICT, CLUSTER / DETECT / REDUCE,
 //! and `CREATE MODEL ... INTO`.
 
 use crate::error::*;
@@ -11,6 +11,7 @@ use wyvern_parse::ml::{AnomalySpec, Emit, EmitKind, Interval, IntervalMethod, Ke
 
 /// The model facts output assembly needs (also built on the fly for ad-hoc statements).
 pub struct ModelView<'a> {
+    #[allow(dead_code)]
     pub task: Option<TaskKind>,
     pub classes: &'a [String],
     pub label_is_int: bool,

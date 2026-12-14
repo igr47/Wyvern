@@ -97,7 +97,7 @@ pub fn gmm(x: &Mat, p: &Params, seed: u64) -> Result<GaussianMixtureModel<f64>> 
     }
     let ds = DatasetBase::from(x.view());
     GaussianMixtureModel::params(k)
-        .n_runs(p.usize(&["n_runs"], 1)?)
+        .n_runs(p.usize(&["n_runs"], 1)? as u64)
         .tolerance(p.f64(&["tolerance"], 1e-3)?)
         .max_n_iterations(p.usize(&["max_iterations"], 100)? as u64)
         .reg_covariance(p.f64(&["reg_covariance"], 1e-6)?)

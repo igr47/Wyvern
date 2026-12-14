@@ -8,7 +8,7 @@ use crate::mat::Mat;
 use crate::params::Params;
 use crate::util::rng;
 use linfa::prelude::*;
-use linfa_ica::FastIca;
+use linfa_ica::fast_ica::FastIca;
 use linfa_reduction::Pca;
 use ndarray::{s, Array1, Array2};
 use rand_distr::{Distribution, StandardNormal};
@@ -90,7 +90,7 @@ pub fn ica(x: &Mat, p: &Params) -> Result<Pred> {
         .tol(p.f64(&["tolerance"], 1e-4)?)
         .fit(&DatasetBase::from(x.view()))
         .backend()?;
-    let out: Array2<f64> = model.predict(&x.view());
+    let out: Array2<f64> = model.predict(&x.view().to_owned());
     Ok(Pred::Projection(Mat::from_array(out, "ic")))
 }
 
