@@ -1,3 +1,4 @@
 //! One module per library. Adding an algorithm = a fit function here + a `Learner` variant.
 
 pub mod anomaly;
+pub mod cluster;
