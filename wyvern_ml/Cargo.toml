@@ -1,0 +1,34 @@
+[package]
+name = "wyvern_ml"
+version = "0.1.0"
+edition = "2024"
+
+[features]
+default   = ["lightgbm"]
+# Pure Rust by default: no C++ toolchain needed.
+perpetual = ["dep:perpetual"]
+# Real LightGBM (compiles C++, needs CMake). Enable with `--features lightgbm`.
+lightgbm  = ["dep:lightgbm3"]
+
+[dependencies]
+wyvern_parse   = { path = "../wyvern_parse" }
+wyvern_storage = { path = "../wyvern_storage" }
+
+# supervised backends (each behind its feature)
+perpetual = { version = "2.5", optional = true }
+lightgbm3 = { version = "1", optional = true }
+
+# unsupervised
+linfa            = "0.7"
+linfa-clustering = { version = "0.7", features = ["serde"] }
+linfa-reduction  = "0.7"
+linfa-ica        = "0.7"
+ndarray          = { version = "0.15", features = ["serde"] }
+
+rand         = "0.8"
+rand_distr   = "0.4"
+rand_xoshiro = "0.6"
+rayon        = "1"
+serde        = { version = "1", features = ["derive"] }
+serde_json   = "1"
+thiserror    = "1"
