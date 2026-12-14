@@ -2,3 +2,4 @@
 
 pub mod anomaly;
 pub mod cluster;
+pub mod lgbm;
