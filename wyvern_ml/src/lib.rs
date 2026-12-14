@@ -11,6 +11,7 @@
 
 mod backend;
 mod error;
+mod exec;
 mod learner;
 mod mat;
 mod params;
