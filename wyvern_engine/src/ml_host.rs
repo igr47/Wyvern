@@ -1,12 +1,5 @@
 //! wyvern_engine/src/ml_host.rs  --  glue between the engine and `wyvern_ml`.
-//! 2. lib.rs:          mod ml_host;
-//!                     pub(crate) ml: wyvern_ml::MlRuntime,        // new field on `Engine`
-//!    in `with_storage`:
-//!        let ml = wyvern_ml::MlRuntime::with_dir(storage.root().map(|r| r.join("_models")))
-//!            .map_err(|e| EngineError::msg(e.to_string()))?;
-//!        Ok(Engine { storage, session: Session { .. }, me: None, ml })
-//!    in `run`:   Statement::Ml(m) => self.ml(m),                  // replaces `todo!()`
-//!
+
 //! (Storage::open only picks up `*.wyv`, so the `_models` folder next to the databases is ignored by it.)
 
 use crate::result::{Output, ResultSet};

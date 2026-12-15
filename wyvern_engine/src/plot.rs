@@ -1,7 +1,7 @@
 //! Engine-side glue for PLOT: builds Frames from relations, renders statics,
 //! and hands realtime plots a closure that re-runs the query on demand.
 
-use std::sync::{Arc, Mutex, Weak};
+use std::sync::{Arc, Mutex, Weak, MutexGuard};
 use crate::result::ResultSet;
 
 use wyvern_parse::ast::{
@@ -26,19 +26,39 @@ impl SharedEngine {
         }))
     }
 
+    // survives a panic in an earlier call (matters for C / Python hosts)
+    fn g(&self) -> MutexGuard<'_, Engine> {
+        self.0.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    pub fn execute_with(&self, sql: &str, on: impl FnMut(Output)) -> Result<()> {
+        self.g().execute_with(sql, on)
+    }
+
+
     pub fn execute(&self, sql: &str) -> Result<Vec<Output>> {
-        self.0.lock().unwrap().execute(sql)
+        self.g().execute(sql)
     }
 
     pub fn current_database(&self) -> String {
-        self.0.lock().unwrap().current_database().to_string()
+        self.g().current_database().to_string()
     }
     pub fn query(&self, sql: &str) -> Result<ResultSet> {
-        self.0.lock().unwrap().query(sql)
+        self.g().query(sql)
     }
     pub fn database_names(&self) -> Vec<String> {
-        self.0.lock().unwrap().database_names()
+        self.g().database_names()
     }
+    
+    /// Blocks until every realtime window opened through this engine is closed.
+    /// The lock is NOT held while waiting (the pollers need it).
+    #[cfg(feature = "realtime")]
+    pub fn wait_plots(&self) {
+        let handles = self.g().take_plots();
+        for h in handles { h.wait(); }
+    }
+    #[cfg(not(feature = "realtime"))]
+    pub fn wait_plots(&self) {}
 }
 
 /// `SELECT * FROM n` — used to materialise a bare table source as a frame.
@@ -94,23 +114,24 @@ impl Engine {
                 affected: 0,
             });
         }
+        self.start_realtime(spec, text)
+    }
 
+    #[cfg(feature = "realtime")]
+    fn start_realtime(&mut self, spec: PlotSpec, text: Option<&str>) -> Result<Output> {
         let (Some(text), Some(me)) = (text, self.me.clone()) else {
-            crate::bail!(
-                "PLOT REALTIME needs a shared engine: use `SharedEngine::new(engine)` \
-                 in your host binary so the poller can re-run the query"
-            );
+            crate::bail!("PLOT REALTIME needs a shared engine: use `SharedEngine::new(engine)`");
         };
+        let provider = EngineProvider { engine: me, sql: text.to_string() };
+        let h = wyvern_plot::spawn_realtime(spec, provider, RealtimeOptions::default())?;
+        self.plots.retain(|p| p.is_running());
+        self.plots.push(h);
+        Ok(Output::Done { message: "realtime plot started (own window)".into(), affected: 0 })
+    }
 
-        let provider = EngineProvider {
-            engine: me,
-            sql: text.to_string(),
-        };
-        wyvern_plot::spawn_realtime(spec, provider, RealtimeOptions::default())?;
-        Ok(Output::Done {
-            message: "realtime plot started (own window; this prompt stays free)".into(),
-            affected: 0,
-        })
+    #[cfg(not(feature = "realtime"))]
+    fn start_realtime(&mut self, _: PlotSpec, _: Option<&str>) -> Result<Output> {
+        crate::bail!("PLOT REALTIME is not available: this build has no `realtime` feature")
     }
 }
 

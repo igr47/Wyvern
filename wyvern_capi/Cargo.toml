@@ -1,0 +1,15 @@
+[package]
+name = "wyvern_capi"
+version = "0.1.0"
+edition = "2024"
+
+[lib]
+crate-type = ["cdylib", "staticlib"]
+
+[features]
+lightgbm  = ["wyvern_engine/lightgbm"]
+realtime  = ["wyvern_engine/realtime"]
+
+[dependencies]
+wyvern_engine = { path = "../wyvern_engine", default-features = false}
+

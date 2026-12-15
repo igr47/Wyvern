@@ -3,9 +3,18 @@ name = "wyvern_shell"
 version = "0.1.0"
 edition = "2024"
 
+[[bin]]
+name = "wyvern"
+path = "src/main.rs"
+
+[features]
+default = ["realtime"]
+realtime = ["wyvern_engine/realtime", "wyvern_plot/realtime"]
+lightgbm = ["wyvern_engine/lightgbm"]
+
 [dependencies]
 ratatui = "0.30.2"
 crossterm = "0.29.0"
 wyvern_parse = { path = "../wyvern_parse"}
-wyvern_engine = { path = "../wyvern_engine"}
-wyvern_plot = { path = "../wyvern_plot/" }
+wyvern_engine = { path = "../wyvern_engine", default-features = false}
+wyvern_plot = { path = "../wyvern_plot/", default-features = false, features = ["static"] }

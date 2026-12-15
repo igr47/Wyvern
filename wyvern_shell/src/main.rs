@@ -16,9 +16,11 @@ mod theme;
 mod ui;
 
 use std::{
-    io,
+    io::{self, BufWriter, Read, Write},
     time::{Duration, Instant},
 };
+
+use wyvern_engine::{Engine, Output, ResultSet, SharedEngine};
 
 use ratatui::{
     crossterm::{
@@ -30,8 +32,99 @@ use ratatui::{
 
 use app::App;
 
+#[derive(Clone, Copy)]
+enum Format { Table, Csv }
+
+const USAGE: &str = "wyvern                      interactive shell
+wyvern script.sql           run a script   ('-' reads stdin)
+wyvern -c \"SELECT 1\"        run inline SQL
+options: -d, --data DIR   data folder (default $WYVERN_DATA or ./data)
+         --csv            print result sets as CSV
+         --no-wait        don't wait for PLOT REALTIME windows
+Result sets go to stdout; status messages and errors go to stderr.";
+
+fn die(msg: &str) -> ! { eprintln!("wyvern: {msg}\n\n{USAGE}"); std::process::exit(2) }
 
 fn main() -> io::Result<()> {
+    unsafe { std::env::set_var("RUST_MIN_STACK", "8388608") };
+    #[cfg(feature = "realtime")]
+    if wyvern_plot::maybe_run_viewer() { return Ok(()); }
+
+    let mut data = std::env::var("WYVERN_DATA").unwrap_or_else(|_| "./data".into());
+    let (mut fmt, mut wait) = (Format::Table, true);
+    let (mut inline, mut file) = (None::<String>, None::<String>);
+
+    let mut args = std::env::args().skip(1);
+    while let Some(a) = args.next() {
+        match a.as_str() {
+            "-h" | "--help" => { println!("{USAGE}"); return Ok(()); }
+            "-V" | "--version" => { println!("wyvern {}", env!("CARGO_PKG_VERSION")); return Ok(()); }
+            "-d" | "--data" => data = args.next().unwrap_or_else(|| die("--data needs a path")),
+            "-c" => inline = Some(args.next().unwrap_or_else(|| die("-c needs SQL"))),
+            "--csv" => fmt = Format::Csv,
+            "--no-wait" => wait = false,
+            s if s.starts_with('-') && s != "-" => die(&format!("unknown option {s}")),
+            _ => file = Some(a),
+        }
+    }
+
+    let sql = match (inline, file) {
+        (Some(s), _) => s,
+        (None, Some(f)) if f == "-" => { let mut s = String::new(); io::stdin().read_to_string(&mut s)?; s }
+        (None, Some(f)) => std::fs::read_to_string(&f)
+            .unwrap_or_else(|e| die(&format!("cannot read {f}: {e}"))),
+        (None, None) => {
+            // the TUI reads its folder from WYVERN_DATA (see note below)
+            unsafe { std::env::set_var("WYVERN_DATA", &data) }; // single-threaded here
+            return run_tui();
+        }
+    };
+    std::process::exit(run_script(&data, &sql, fmt, wait));
+}
+
+fn run_script(data: &str, sql: &str, fmt: Format, wait: bool) -> i32 {
+    let engine = match Engine::open(data) {
+        Ok(e) => SharedEngine::new(e),
+        Err(e) => { eprintln!("error: {e}"); return 1; }
+    };
+    let code = {
+        let mut out = BufWriter::new(io::stdout().lock());
+        let r = engine.execute_with(sql, |o| print_output(&mut out, &o, fmt));
+        let _ = out.flush();
+        match r { Ok(()) => 0, Err(e) => { eprintln!("error: {e}"); 1 } }
+    };
+    if wait { engine.wait_plots(); }
+    code
+}
+
+fn print_output(out: &mut impl Write, o: &Output, fmt: Format) {
+    match (o, fmt) {
+        (Output::Rows(rs), Format::Table) => { let _ = writeln!(out, "{rs}"); }
+        (Output::Rows(rs), Format::Csv)   => print_csv(out, rs),
+        (Output::Done { message, .. }, _) => { let _ = out.flush(); eprintln!("{message}"); }
+    }
+}
+
+fn csv_field(s: &str) -> String {
+    if s.contains([',', '"', '\n', '\r']) { format!("\"{}\"", s.replace('"', "\"\"")) } else { s.into() }
+}
+fn print_csv(out: &mut impl Write, rs: &ResultSet) {
+    let _ = writeln!(out, "{}", rs.names.iter().map(|n| csv_field(n)).collect::<Vec<_>>().join(","));
+    for row in rs.iter_rows() {
+        let _ = writeln!(out, "{}", row.iter().map(|v| csv_field(&v.to_string())).collect::<Vec<_>>().join(","));
+    }
+}
+
+fn run_tui() -> io::Result<()> {
+    let mut terminal = ratatui::init();
+    execute!(io::stdout(), EnableMouseCapture)?;
+    let result = run(&mut terminal);
+    let _ = execute!(io::stdout(), DisableMouseCapture);
+    ratatui::restore();
+    result
+}
+
+/*fn main() -> io::Result<()> {
     if wyvern_plot::maybe_run_viewer() {
         return Ok(());
     }
@@ -44,7 +137,7 @@ fn main() -> io::Result<()> {
     let _ = execute!(io::stdout(), DisableMouseCapture);
     ratatui::restore();
     result
-}
+}*/
 
 fn run(terminal: &mut DefaultTerminal) -> io::Result<()> {
     let mut app = App::new();

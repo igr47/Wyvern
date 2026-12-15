@@ -6,7 +6,6 @@ edition = "2024"
 [features]
 default   = ["lightgbm"]
 # Pure Rust by default: no C++ toolchain needed.
-perpetual = ["dep:perpetual"]
 # Real LightGBM (compiles C++, needs CMake). Enable with `--features lightgbm`.
 lightgbm  = ["dep:lightgbm3"]
 
@@ -15,7 +14,6 @@ wyvern_parse   = { path = "../wyvern_parse" }
 wyvern_storage = { path = "../wyvern_storage" }
 
 # supervised backends (each behind its feature)
-perpetual = { version = "2.5", optional = true }
 lightgbm3 = { version = "1", optional = true }
 
 # unsupervised

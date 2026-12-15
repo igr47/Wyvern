@@ -38,6 +38,7 @@ pub mod ml_host;
 pub use error::{EngineError, Result};
 pub use result::{Output, ResultSet};
 pub use plot::SharedEngine;
+pub use wyvern_storage::DataType;
 
 use ctx::{Ctx, Session};
 use std::collections::HashMap;
@@ -56,11 +57,13 @@ pub(crate) enum Loc {
 /// One session over one storage folder. Not `Sync`; wrap in a `Mutex` to share.
 pub struct Engine {
     pub(crate) storage: Storage,
-    pub(crate) session: Session,
+    pub(crate) session: Session, 
     /// Weak self-handle used by PLOT REALTIME's polling thread to re-run
     /// queries. `None` for a plain `Engine::open`; set by `SharedEngine::new`.
     pub(crate) me: Option<std::sync::Weak<std::sync::Mutex<Engine>>>,
     pub(crate) ml: wyvern_ml::MlRuntime,
+    #[cfg(feature = "realtime")]
+    pub(crate) plots: Vec<wyvern_plot::PlotHandle>,
 }
 
 impl Engine {
@@ -79,7 +82,8 @@ impl Engine {
         let current_db = storage.database("main").map(|d| d.name.clone()).unwrap_or_else(|| "main".into());
         let ml = wyvern_ml::MlRuntime::with_dir(storage.root().map(|r| r.join("_models")))
         .map_err(|e| EngineError::msg(e.to_string()))?;
-        Ok(Engine { storage, session: Session { current_db, temp: HashMap::new() }, me: None, ml })
+        Ok(Engine { storage, session: Session { current_db, temp: HashMap::new() }, me: None, ml,
+                    #[cfg(feature = "realtime")] plots: Vec::new()})
     }
 
     pub fn current_database(&self) -> &str {
@@ -90,20 +94,31 @@ impl Engine {
         self.storage.database_names()
     }
 
-    /// Parses and runs a script; stops at the first failing statement
-    /// (earlier statements stay committed).
-    pub fn execute(&mut self, sql: &str) -> Result<Vec<Output>> {
+    /// Like `execute`, but hands each output over as soon as it exists, so a
+    /// failing statement doesn't swallow the earlier results.
+    pub fn execute_with(&mut self, sql: &str, mut on: impl FnMut(Output)) -> Result<()> {
         let stmts = wyvern_parse::parse_script(sql).map_err(EngineError::Parse)?;
-        let mut out = Vec::with_capacity(stmts.len());
         for s in &stmts {
             let o = match &s.node {
-                // Plot needs its own source text so a realtime poller can re-parse it.
                 Statement::Plot(p) => self.plot(p, Some(&sql[s.span.start..s.span.end]))?,
                 n => self.run(n)?,
             };
-            out.push(o);
+            on(o);
         }
+        Ok(())
+    }
+
+    /// Parses and runs a script; stops at the first failing statement
+    /// (earlier statements stay committed).
+    pub fn execute(&mut self, sql: &str) -> Result<Vec<Output>> {
+        let mut out = Vec::new();
+        self.execute_with(sql, |o| out.push(o))?;
         Ok(out)
+    }
+
+    #[cfg(feature = "realtime")]
+    pub(crate) fn take_plots(&mut self) -> Vec<wyvern_plot::PlotHandle> {
+        std::mem::take(&mut self.plots)
     }
 
     /// Runs a script and returns the rows of its last statement.
