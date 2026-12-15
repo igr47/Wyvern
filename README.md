@@ -1,10 +1,13 @@
+
+
+
 # Wyvern
 A declarative query language(DataQL) with a columnar analytical database , a terminal UI shell, realtime and static plotting, ml operations and bindings for Rust, C/C++, and  Python.
 
 ## Demo
 
 **Interactive shell**
-
+https://github.com/user-attachments/assets/be7b945c-82a9-4366-b35f-259ca8052514
 **Realtime plotting**
 
 ## What's inside 
