@@ -30,6 +30,7 @@ use ratatui::{
 
 use app::App;
 
+
 fn main() -> io::Result<()> {
     if wyvern_plot::maybe_run_viewer() {
         return Ok(());
