@@ -4,11 +4,12 @@
 
 use crate::error::{PlotError, Result};
 use crate::frame::Sel;
+use crate::params::{ControlSpec, CtlKind, ParamValue};
 use crate::style::{self, Rgb};
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 use std::time::Duration;
-use wyvern_parse::ast::{self, Bound, Channel, FeatureKind, OutputFormat, PlotKind, PlotMode, SampleMethod};
+use wyvern_parse::ast::{self, Bound, Channel, ControlKind, FeatureKind, OutputFormat, PlotKind, PlotMode, PropValue, SampleMethod};
 
 fn spec_err<T>(m: impl Into<String>) -> Result<T> {
     Err(PlotError::Spec(m.into()))
@@ -18,7 +19,7 @@ fn unsupported<T>(m: impl Into<String>) -> Result<T> {
 }
 
 /// What a layer draws (the implemented subset of `PlotKind`).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum Draw {
     Line,
     Step,
@@ -29,6 +30,42 @@ pub enum Draw {
     Histogram,
     Candles,
     Ohlc,
+    HBar,
+    StackedBar,
+    StackedArea,
+    Boxplot,
+    ErrorBar,
+    Waterfall,
+    Density,
+    Pie,
+    Donut,
+    Heatmap,
+    Correlation,
+    Hist2d,
+    /// Internal (produced by `WITH CONFIDENCE`): filled band between `lo` and `hi`.
+    Band,
+    /// Internal (produced by `WITH DATA_LABELS`): text at each point.
+    Labels,
+}
+
+/// Charts that share one coordinate system can be mixed in a plot; pies and grids cannot.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Family {
+    Cartesian,
+    Pie,
+    Grid,
+    Horizontal,
+}
+
+impl Draw {
+    pub fn family(self) -> Family {
+        match self {
+            Draw::Pie | Draw::Donut => Family::Pie,
+            Draw::Heatmap | Draw::Correlation | Draw::Hist2d => Family::Grid,
+            Draw::HBar => Family::Horizontal,
+            _ => Family::Cartesian,
+        }
+    }
 }
 
 impl Draw {
@@ -44,7 +81,19 @@ impl Draw {
             K::Histogram => Draw::Histogram,
             K::Candlestick => Draw::Candles,
             K::Ohlc => Draw::Ohlc,
-            other => return unsupported(format!("`{other:?}` charts (implemented: line, step, scatter, bubble, bar, area, histogram, candlestick, ohlc)")),
+            K::HBar => Draw::HBar,
+            K::StackedBar => Draw::StackedBar,
+            K::StackedArea => Draw::StackedArea,
+            K::Boxplot => Draw::Boxplot,
+            K::ErrorBar => Draw::ErrorBar,
+            K::Waterfall => Draw::Waterfall,
+            K::Density => Draw::Density,
+            K::Pie => Draw::Pie,
+            K::Donut => Draw::Donut,
+            K::Heatmap => Draw::Heatmap,
+            K::Correlation => Draw::Correlation,
+            K::Histogram2d => Draw::Hist2d,
+            other => return unsupported(format!("`{other:?}` charts (implemented: line, step, scatter, bubble, bar, hbar, stacked_bar, area, stacked_area, histogram, histogram_2d, density, boxplot, errorbar, waterfall, pie, donut, heatmap, correlation, candlestick, ohlc)")),
         })
     }
 }
@@ -115,6 +164,24 @@ pub struct ViewSpec {
     pub layout: Option<(u32, u32)>,
     /// `(horizontal, value, label)`
     pub ref_lines: Vec<(bool, f64, String)>,
+    /// `FACET .. COLUMNS n`
+    pub facet_cols: Option<u32>,
+    /// `Some(fps)` when the plot has `ANIMATE` (the realtime window plays the frames).
+    pub animate_fps: Option<u32>,
+    /// `STYLE (font_size = n)`
+    pub font_size: Option<u32>,
+    /// `STYLE (background = '#rrggbb')`
+    pub background: Option<Rgb>,
+    /// `CONTROLS (...)` (realtime only)
+    pub controls: Vec<ControlSpec>,
+}
+
+impl ViewSpec {
+    /// `(background, foreground, grid)` with the `STYLE (background = ..)` override applied.
+    pub fn colors(&self) -> (Rgb, Rgb, Rgb) {
+        let (bg, fg, gr) = style::theme(self.dark);
+        (self.background.unwrap_or(bg), fg, gr)
+    }
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -169,6 +236,8 @@ pub enum Fmt {
     Bmp,
     Svg,
     Gif,
+    /// Self-contained page: inline SVG, with a player when the plot has `ANIMATE`.
+    Html,
 }
 
 #[derive(Clone, Debug)]
@@ -200,22 +269,14 @@ impl PlotSpec {
         if !realtime && !p.controls.is_empty() {
             return spec_err("CONTROLS are interactive and need PLOT REALTIME");
         }
-        if realtime {
-            if c.animation.is_some() || c.facet.is_some() || c.layout.is_some() {
-                return unsupported("ANIMATE / FACET / LAYOUT in PLOT REALTIME (use a static plot)");
-            }
-            if !p.controls.is_empty() {
-                return unsupported("CONTROLS (parsed, not wired to the query yet)");
-            }
-        }
 
         let mut layers = Vec::with_capacity(p.layers.len());
         for l in &p.layers {
             let mut features = Vec::new();
             for f in &l.features {
                 use FeatureKind::*;
-                if !matches!(f.kind, Trend | Regression | MovingAverage | Ema | Cumulative | MeanLine | MedianLine) {
-                    return unsupported(format!("WITH {:?} (implemented: trend, moving_average, ema, cumulative, mean_line, median_line)", f.kind));
+                if !matches!(f.kind, Trend | Regression | MovingAverage | Ema | Cumulative | MeanLine | MedianLine | Smooth | Confidence | Markers | DataLabels | Outliers | Normalize | Residuals) {
+                    return unsupported(format!("WITH {:?} (implemented: trend, moving_average, ema, cumulative, smooth, confidence, mean_line, median_line, markers, data_labels, outliers, normalize, residuals)", f.kind));
                 }
                 let args = f.args.iter().filter_map(|a| if let ast::PropValue::Num(n) = a { Some(*n) } else { None }).collect();
                 features.push((f.kind, args));
@@ -229,6 +290,21 @@ impl PlotSpec {
                 style: lower_style(&l.props)?,
                 source: p.relation_index(l),
             });
+        }
+
+        // chart families: pies / grids / horizontal bars have their own coordinate system
+        if let Some(first) = layers.first().map(|l: &LayerSpec| l.draw.family()) {
+            if layers.iter().any(|l| l.draw.family() != first) {
+                return spec_err("pie/donut, heatmap/correlation/histogram_2d and hbar charts cannot be combined with other chart types in one plot");
+            }
+            if first == Family::Horizontal && layers.iter().any(|l| l.secondary) {
+                return unsupported("SECONDARY axis with HBAR");
+            }
+        }
+        if realtime {
+            if let Some(l) = layers.iter().find(|l| matches!(l.draw.family(), Family::Pie | Family::Grid)) {
+                return unsupported(format!("{:?} in PLOT REALTIME (use a static plot)", l.draw));
+            }
         }
 
         let palette = match &c.palette {
@@ -277,6 +353,14 @@ impl PlotSpec {
             size: c.canvas.unwrap_or((1000, 600)),
             layout: c.layout,
             ref_lines,
+            facet_cols: c.facet.as_ref().and_then(|f| f.columns),
+            animate_fps: c.animation.as_ref().map(|a| a.fps.unwrap_or(10)),
+            font_size: c.style.f64("font_size").or_else(|| c.style.f64("fontsize")).map(|v| v.clamp(6.0, 72.0) as u32),
+            background: match c.style.str("background").or_else(|| c.style.str("bg")) {
+                Some(b) => Some(style::parse_color(b).ok_or_else(|| PlotError::Spec(format!("unknown color `{b}`")))?),
+                None => None,
+            },
+            controls: lower_controls(&p.controls)?,
         };
 
         let rt = p.realtime.clone().unwrap_or_default();
@@ -301,15 +385,21 @@ impl PlotSpec {
                 OutputFormat::Bmp => Fmt::Bmp,
                 OutputFormat::Svg => Fmt::Svg,
                 OutputFormat::Gif => Fmt::Gif,
-                other => return unsupported(format!("{other:?} output (png, jpg, bmp, svg, gif are available)")),
+                OutputFormat::Html => Fmt::Html,
+                other => return unsupported(format!("{other:?} output (png, jpg, bmp, svg, gif, html are available)")),
             };
-            if (fmt == Fmt::Gif) != animate.is_some() && !realtime {
-                return spec_err("GIF output and ANIMATE go together: ANIMATE needs a .gif target and a .gif needs ANIMATE");
+            if !realtime {
+                if fmt == Fmt::Gif && animate.is_none() {
+                    return spec_err("a .gif target needs ANIMATE <column>");
+                }
+                if animate.is_some() && !matches!(fmt, Fmt::Gif | Fmt::Html) {
+                    return spec_err("ANIMATE needs .gif or .html targets (a still image cannot hold the frames)");
+                }
             }
             saves.push(SaveSpec { path: PathBuf::from(s.path.as_ref()), fmt, dpi: s.dpi, every: s.every });
         }
-        if animate.is_some() && saves.is_empty() {
-            return spec_err("ANIMATE needs SAVE 'file.gif'");
+        if animate.is_some() && !realtime && saves.is_empty() {
+            return spec_err("ANIMATE needs SAVE 'file.gif' (or 'file.html')");
         }
 
         Ok(PlotSpec {
@@ -362,4 +452,54 @@ fn lower_style(p: &ast::Props<'_>) -> Result<Style> {
     })
 }
 
+
+
+fn lower_controls(cs: &[ast::Control<'_>]) -> Result<Vec<ControlSpec>> {
+    let mut out: Vec<ControlSpec> = Vec::new();
+    for c in cs {
+        if out.iter().any(|o| o.name.eq_ignore_ascii_case(c.name)) {
+            return spec_err(format!("duplicate control `{}`", c.name));
+        }
+        let label = c.label.as_ref().map(|s| s.to_string()).unwrap_or_else(|| c.name.to_string());
+        let (kind, mut spec) = match c.kind {
+            ControlKind::Slider => {
+                let (min, max) = (c.min.unwrap_or(0.0), c.max.unwrap_or(100.0));
+                if !(max > min) {
+                    return spec_err(format!("SLIDER {}: MAX must be greater than MIN", c.name));
+                }
+                let def = match &c.default {
+                    Some(PropValue::Num(n)) => *n,
+                    None => min,
+                    Some(_) => return spec_err(format!("SLIDER {}: DEFAULT must be a number", c.name)),
+                };
+                (CtlKind::Slider, ControlSpec { kind: CtlKind::Slider, name: String::new(), label, min, max, step: c.step.unwrap_or(0.0).max(0.0), default: ParamValue::Num(def.clamp(min, max)), options: vec![] })
+            }
+            ControlKind::Dropdown => {
+                let options: Vec<String> = c.options.iter().map(|s| s.to_string()).collect();
+                if options.is_empty() {
+                    return spec_err(format!("DROPDOWN {}: needs OPTIONS ('a', 'b', ...)", c.name));
+                }
+                let def = match &c.default {
+                    Some(PropValue::Str(s)) => s.to_string(),
+                    Some(PropValue::Word(w)) => w.to_string(),
+                    Some(PropValue::Num(n)) => ParamValue::Num(*n).as_text(),
+                    _ => options[0].clone(),
+                };
+                if !options.contains(&def) {
+                    return spec_err(format!("DROPDOWN {}: DEFAULT `{def}` is not one of its options", c.name));
+                }
+                (CtlKind::Dropdown, ControlSpec { kind: CtlKind::Dropdown, name: String::new(), label, min: 0.0, max: 0.0, step: 0.0, default: ParamValue::Str(def), options })
+            }
+            ControlKind::Checkbox => {
+                let def = matches!(&c.default, Some(PropValue::Bool(true)));
+                (CtlKind::Checkbox, ControlSpec { kind: CtlKind::Checkbox, name: String::new(), label, min: 0.0, max: 1.0, step: 0.0, default: ParamValue::Bool(def), options: vec![] })
+            }
+            ControlKind::Button => (CtlKind::Button, ControlSpec { kind: CtlKind::Button, name: String::new(), label, min: 0.0, max: 0.0, step: 0.0, default: ParamValue::Num(0.0), options: vec![] }),
+        };
+        let _ = kind;
+        spec.name = c.name.to_string();
+        out.push(spec);
+    }
+    Ok(out)
+}
 

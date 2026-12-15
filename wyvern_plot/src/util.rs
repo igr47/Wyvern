@@ -88,3 +88,35 @@ pub fn fmt_time_span(t: f64, span: f64) -> String {
 }
 
 
+
+/// `v` with about `sig` significant digits and no trailing zeros (labels, bin edges).
+pub fn fmt_sig(v: f64, sig: usize) -> String {
+    if !v.is_finite() {
+        return String::new();
+    }
+    if v == 0.0 {
+        return "0".into();
+    }
+    let mag = v.abs().log10().floor() as i32;
+    if !(-4..9).contains(&mag) {
+        return format!("{v:.*e}", sig.saturating_sub(1));
+    }
+    let dec = (sig as i32 - 1 - mag).max(0) as usize;
+    let s = format!("{v:.dec$}");
+    if s.contains('.') { s.trim_end_matches('0').trim_end_matches('.').to_string() } else { s }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn significant_digits() {
+        assert_eq!(fmt_sig(154.76432, 3), "155");
+        assert_eq!(fmt_sig(0.123456, 3), "0.123");
+        assert_eq!(fmt_sig(2.5, 3), "2.5");
+        assert_eq!(fmt_sig(0.0, 3), "0");
+        assert_eq!(fmt_sig(-1.2345, 2), "-1.2");
+        assert_eq!(fmt_sig(12345678901.0, 3), "1.23e10");
+    }
+}
+

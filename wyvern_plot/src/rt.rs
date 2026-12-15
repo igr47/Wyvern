@@ -23,7 +23,14 @@ pub fn postprocess(rt: &RtSpec, series: &mut [Series]) {
                     drop_front(v, start);
                 }
             }
-            Data::Hist { .. } => {}
+            Data::Range { x, y, lo, hi, .. } => {
+                let start = start_index(x, rt);
+                for v in [x, y, lo, hi] {
+                    drop_front(v, start);
+                }
+            }
+            // whole-sample shapes: nothing to trim by time
+            Data::Hist { .. } | Data::Boxes { .. } | Data::Pie { .. } | Data::Grid { .. } => {}
         }
     }
 }
@@ -122,5 +129,6 @@ mod tests {
         }
     }
 }
+
 
 
