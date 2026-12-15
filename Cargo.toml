@@ -7,4 +7,4 @@ members = [
     "wyvern_plot",
     "wyvern_ml",
     "wyvern_shell"
-]
+, "example"]

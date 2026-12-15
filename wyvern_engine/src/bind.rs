@@ -307,6 +307,10 @@ impl<'b, 'q> Binder<'b, 'q> {
     }
 
     fn function(&self, fc: &FunctionCall<'q>) -> Result<Bound> {
+        if fc.name.eq_ignore_ascii_case(wyvern_ml::SCALAR_FN) {
+            bail!("`predict()` is allowed in SELECT, HAVING and ORDER BY; to filter on it, wrap it: \
+                   SELECT * FROM (SELECT *, predict(m) AS p FROM t) WHERE p > ..");
+        }
         if fc.over.is_some() {
             bail!("window function `{}` is not allowed in this clause", fc.name);
         }

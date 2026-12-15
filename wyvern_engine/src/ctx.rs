@@ -16,9 +16,14 @@ pub struct Session {
 pub struct Ctx<'a> {
     pub storage: &'a Storage,
     pub session: &'a Session,
+    /// Stored-model runtime, for `predict()` inside SELECT.
+    pub ml: Option<&'a wyvern_ml::MlRuntime>,
 }
 
 impl<'a> Ctx<'a> {
+    pub fn current_db(&self) -> &str {
+        &self.session.current_db
+    }
     /// `name` → temp table, then current database; `db.name` → that database.
     pub fn resolve_table(&self, n: &ObjectName) -> Result<Arc<Table>> {
         match n.schema {

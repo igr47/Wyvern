@@ -75,6 +75,10 @@ fn is_agg_call(e: &Expr) -> bool {
     matches!(e, Expr::Function(fc) if fc.over.is_none() && AggKind::is_aggregate(fc.name))
 }
 
+fn is_ml_call(e: &Expr) -> bool {
+    matches!(e, Expr::Function(fc) if fc.over.is_none() && fc.name.eq_ignore_ascii_case(wyvern_ml::SCALAR_FN))
+}
+
 fn is_window_call(e: &Expr) -> bool {
     matches!(e, Expr::Function(fc) if fc.over.is_some())
 }
@@ -115,6 +119,24 @@ fn op_symbol(op: BinaryOp) -> &'static str {
     }
 }
 
+/// `predict(model [, 'what'])` → (model name, output selector)
+fn ml_call_args<'a>(fc: &'a FunctionCall<'_>) -> Result<(ObjectName<'a>, String)> {
+    if fc.star || fc.distinct || fc.args.is_empty() || fc.args.len() > 2 {
+        bail!("usage: predict(model [, 'confidence' | 'proba:<class>' | 'distance' | 'tag' | 'severity'])");
+    }
+    let model = match &fc.args[0] {
+        Expr::Column { table, name } => ObjectName { schema: *table, name },
+        Expr::Literal(Literal::Str(s)) => ObjectName { schema: None, name: s.as_ref() },
+        _ => bail!("predict(): the first argument must be a model name"),
+    };
+    let what = match fc.args.get(1) {
+        None => String::new(),
+        Some(Expr::Literal(Literal::Str(s))) => s.to_string(),
+        Some(_) => bail!("predict(): the second argument must be a string literal"),
+    };
+    Ok((model, what))
+}
+
 /// Header text for an unaliased projection item.
 pub fn expr_name(e: &Expr) -> String {
     match e {
@@ -139,11 +161,19 @@ pub fn expr_name(e: &Expr) -> String {
 }
 
 /// Column names a query touches, or `None` if it needs every column (`*`).
-fn referenced_columns(q: &Select) -> Option<HashSet<String>> {
-    fn add(names: &mut HashSet<String>, e: &Expr) {
+fn referenced_columns(ctx: &Ctx, q: &Select) -> Option<HashSet<String>> {
+    fn add(ctx: &Ctx, names: &mut HashSet<String>, e: &Expr) {
         walk(e, &mut |x| {
-            if let Expr::Column { name, .. } = x {
-                names.insert(name.to_ascii_lowercase());
+            match x {
+                Expr::Column { name, .. } => { names.insert(name.to_ascii_lowercase()); }
+                Expr::Function(fc) if is_ml_call(x) => {
+                    if let (Some(rt), Ok((m, _))) = (ctx.ml, ml_call_args(fc)) {
+                        if let Ok(fs) = rt.model_features(&ctx.current_db(), &m) {
+                            names.extend(fs.iter().map(|f| f.to_ascii_lowercase()));
+                        }
+                    }
+                }
+                _ => {}
             }
             true
         })
@@ -152,16 +182,16 @@ fn referenced_columns(q: &Select) -> Option<HashSet<String>> {
     for it in &q.projection {
         match it {
             SelectItem::Wildcard { .. } => return None,
-            SelectItem::Expr { expr, .. } => add(&mut names, expr),
+            SelectItem::Expr { expr, .. } => add(ctx, &mut names, expr),
         }
     }
-    if let Some(f) = &q.filter { add(&mut names, f) }
-    if let Some(GroupBy::Exprs(g)) = &q.group_by { g.iter().for_each(|e| add(&mut names, e)) }
-    if let Some(h) = &q.having { add(&mut names, h) }
-    q.order_by.iter().for_each(|o| add(&mut names, &o.expr));
+    if let Some(f) = &q.filter { add(ctx, &mut names, f) }
+    if let Some(GroupBy::Exprs(g)) = &q.group_by { g.iter().for_each(|e| add(ctx, &mut names, e)) }
+    if let Some(h) = &q.having { add(ctx, &mut names, h) }
+    q.order_by.iter().for_each(|o| add(ctx, &mut names, &o.expr));
     for j in &q.joins {
         match &j.constraint {
-            Some(JoinConstraint::On(e)) => add(&mut names, e),
+            Some(JoinConstraint::On(e)) => add(ctx, &mut names, e),
             Some(JoinConstraint::Using(cols)) => cols.iter().for_each(|c| {
                 names.insert(c.to_ascii_lowercase());
             }),
@@ -446,7 +476,7 @@ enum SortTarget {
 
 pub fn execute_select<'q>(ctx: &Ctx, q: &Select<'q>) -> Result<ResultSet> {
     // ---- FROM / WHERE
-    let needed = referenced_columns(q);
+    let needed = referenced_columns(ctx, q);
     let (mut stream, src_scope): (BatchStream, Scope) = match &q.from {
         None => (Box::new(std::iter::once(Ok(Batch::new(vec![], 1)))), Scope::default()),
         Some(f) => plan_from(ctx, q, f, needed.as_ref())?,
@@ -473,8 +503,42 @@ pub fn execute_select<'q>(ctx: &Ctx, q: &Select<'q>) -> Result<ResultSet> {
     let has_wildcard = q.projection.iter().any(|i| matches!(i, SelectItem::Wildcard { .. }));
     let is_agg = q.group_by.is_some() || q.having.is_some() || all_exprs.iter().any(|e| contains(e, is_agg_call));
 
+    // ---- ML scalar calls: score once over the (filtered) source rows, append hidden columns
+    let mut src_scope = src_scope;
+    let mut ml_repl: Vec<(Expr<'q>, usize)> = Vec::new();
+    let ml_calls = collect_calls(&all_exprs, is_ml_call);
+    if !ml_calls.is_empty() {
+        let rt = ctx.ml.ok_or_else(|| EngineError::msg("ML runtime is not available here"))?;
+        let db = ctx.current_db();
+        let mut batch = collect_all(stream, &src_scope.types())?;
+        for call in &ml_calls {
+            let Expr::Function(fc) = call else { unreachable!() };
+            let (model, what) = ml_call_args(fc)?;
+            let col: Arc<Column> = if batch.rows == 0 {
+                Arc::new(Column::with_capacity(DataType::Float, 0)) // nothing to score
+            } else {
+                let frame = wyvern_ml::Frame {
+                    names: src_scope.cols.iter().map(|c| c.name.clone()).collect(),
+                    columns: batch.cols.clone(),
+                    rows: batch.rows,
+                };
+                rt.predict_column(&db, &model, &frame, &what).map_err(|e| EngineError::msg(e.to_string()))?
+            };
+            src_scope.cols.push(ColInfo {
+                qualifier: None,
+                name: expr_name(call),
+                dtype: col.dtype().canonical(),
+                hidden: true, // `SELECT *` must not pick it up
+            });
+            batch.cols.push(col);
+            ml_repl.push((call.clone(), src_scope.cols.len() - 1));
+        }
+        stream = Box::new(std::iter::once(Ok(batch)));
+    }
+
     let mut scope = src_scope.clone();
-    let mut repl: Vec<(Expr<'q>, usize)> = Vec::new();
+    //let mut repl: Vec<(Expr<'q>, usize)> = Vec::new();
+    let mut repl: Vec<(Expr<'q>, usize)> = if is_agg { Vec::new() } else { ml_repl.clone() };
     let mut agg_map: Option<HashMap<usize, usize>> = None;
 
     // ---- aggregation
@@ -515,7 +579,8 @@ pub fn execute_select<'q>(ctx: &Ctx, q: &Select<'q>) -> Result<ResultSet> {
         };
         let agg_calls = collect_calls(&all_exprs, is_agg_call);
 
-        let src_binder = Binder { ctx, scope: &src_scope, repl: &[], src_map: None };
+        //let src_binder = Binder { ctx, scope: &src_scope, repl: &[], src_map: None };
+        let src_binder = Binder { ctx, scope: &src_scope, repl: &ml_repl, src_map: None };
         let keys = group_exprs.iter().map(|g| src_binder.bind(g)).collect::<Result<Vec<Bound>>>()?;
         let specs = agg_calls
             .iter()

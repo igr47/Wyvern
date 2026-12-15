@@ -743,7 +743,7 @@ fn draw_series(p: &mut PlotUi, s: &Series, g: &Globals, slot: usize, n_slots: us
             p.box_plot(BoxPlot::new(name, elems).color(c));
             let pts: Vec<[f64; 2]> = out.iter().map(|o| [xf(o[0]) + off, yv(o[1])]).filter(|q| q[1].is_finite()).collect();
             if !pts.is_empty() {
-                p.points(Points::new("", pts).color(c).radius(3.0).filled(false));
+                p.points(Points::new("", pts).color(c).radius(3.0_f32).filled(false));
             }
         }
         // rejected by `PlotSpec::from_ast` for realtime plots

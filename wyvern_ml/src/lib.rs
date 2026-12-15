@@ -25,10 +25,12 @@ mod split;
 mod store;
 mod target;
 mod util;
+mod scalar;
 
 pub use error::{MlError, Result};
 pub use exec::{MlOutput, MlRuntime};
 pub use frame::Frame;
 pub use host::MlHost;
+pub use scalar::SCALAR_FN;
 
 

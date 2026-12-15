@@ -124,7 +124,7 @@ impl Engine {
     }
 
     pub(crate) fn ctx(&self) -> Ctx<'_> {
-        Ctx { storage: &self.storage, session: &self.session }
+        Ctx { storage: &self.storage, session: &self.session, ml: Some(&self.ml) }
     }
 
     pub fn run(&mut self, st: &Statement) -> Result<Output> {

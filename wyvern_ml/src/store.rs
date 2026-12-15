@@ -8,7 +8,7 @@ use std::collections::BTreeMap;
 use std::fs::{self, File};
 use std::io::{BufReader, BufWriter};
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::{RwLock, Arc};
 use wyvern_parse::ast::ObjectName;
 
 const MODEL_EXT: &str = ".model.json";
@@ -21,13 +21,13 @@ enum Slot {
 
 pub struct ModelStore {
     dir: Option<PathBuf>,
-    models: BTreeMap<String, Slot>,
+    models: RwLock<BTreeMap<String, Slot>>,
     pipelines: BTreeMap<String, Vec<OwnedStep>>,
 }
 
 impl Default for ModelStore {
     fn default() -> Self {
-        ModelStore { dir: None, models: BTreeMap::new(), pipelines: BTreeMap::new() }
+        ModelStore { dir: None, models: RwLock::new(BTreeMap::new()), pipelines: BTreeMap::new() }
     }
 }
 
@@ -59,7 +59,7 @@ impl ModelStore {
             let path = entry?.path();
             let Some(fname) = path.file_name().and_then(|f| f.to_str()).map(String::from) else { continue };
             if let Some(key) = fname.strip_suffix(MODEL_EXT) {
-                s.models.insert(key.to_string(), Slot::Disk(path.clone()));
+                s.models.get_mut().unwrap().insert(key.to_string(), Slot::Disk(path.clone()));
             } else if let Some(key) = fname.strip_suffix(PIPE_EXT) {
                 s.pipelines.insert(key.to_string(), read_json(&path)?);
             }
@@ -78,36 +78,36 @@ impl ModelStore {
 
     // ------------------------------------------------------------- models
     pub fn contains(&self, key: &str) -> bool {
-        self.models.contains_key(key)
+        self.models.read().unwrap().contains_key(key)
     }
 
     pub fn keys(&self) -> Vec<String> {
-        self.models.keys().cloned().collect()
+        self.models.read().unwrap().keys().cloned().collect()
     }
 
-    pub fn get(&mut self, key: &str) -> Result<Arc<StoredModel>> {
-        let path = match self.models.get(key) {
+    pub fn get(&self, key: &str) -> Result<Arc<StoredModel>> {
+        let path = match self.models.read().unwrap().get(key) {
             Some(Slot::Mem(m)) => return Ok(m.clone()),
             Some(Slot::Disk(p)) => p.clone(),
             None => return Err(MlError::ModelNotFound(key.to_string())),
         };
         let m = Arc::new(read_json::<StoredModel>(&path)?);
-        self.models.insert(key.to_string(), Slot::Mem(m.clone()));
+        self.models.write().unwrap().insert(key.to_string(), Slot::Mem(m.clone()));
         Ok(m)
     }
 
-    pub fn put(&mut self, key: String, model: StoredModel) -> Result<Arc<StoredModel>> {
+    pub fn put(&self, key: String, model: StoredModel) -> Result<Arc<StoredModel>> {
         validate(&model.name)?;
         if let Some(p) = self.path(&key, MODEL_EXT) {
             write_json(&p, &model)?;
         }
         let m = Arc::new(model);
-        self.models.insert(key, Slot::Mem(m.clone()));
+        self.models.write().unwrap().insert(key, Slot::Mem(m.clone()));
         Ok(m)
     }
 
-    pub fn remove(&mut self, key: &str) -> Result<bool> {
-        let existed = self.models.remove(key).is_some();
+    pub fn remove(&self, key: &str) -> Result<bool> {
+        let existed = self.models.write().unwrap().remove(key).is_some();
         if let Some(p) = self.path(key, MODEL_EXT) {
             if p.exists() {
                 fs::remove_file(p)?;
