@@ -7,8 +7,15 @@ A declarative query language(DataQL) with a columnar analytical database , a ter
 ## Demo
 
 **Interactive shell**
-https://github.com/user-attachments/assets/be7b945c-82a9-4366-b35f-259ca8052514
+
+https://github.com/user-attachments/assets/76e1a011-20d8-4ddd-8353-b20fa2bd869b
+
+
 **Realtime plotting**
+
+https://github.com/user-attachments/assets/c68f1d60-34ad-4543-9a2a-374c336e406d
+
+
 
 ## What's inside 
 
